@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { MotionConfig, motion } from "motion/react";
 import { Activity, Clock, Folder, History, Power, PowerOff, SearchX, Star, Tag as TagIcon, Type } from "lucide-react";
@@ -371,7 +372,32 @@ export default function App() {
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", resetModifiers);
     document.addEventListener("visibilitychange", onVisibilityChange);
+
+    let dead = false;
+    let unlistenNativeZoom: (() => void) | undefined;
+    void listen<number>("native-zoom", ({ payload }) => {
+      if (isModalOpen()) return;
+      const st = useFontStore.getState();
+      if (payload === 0) {
+        st.setSizeIndex(DEFAULT_SIZE_INDEX);
+        return;
+      }
+      if (payload === 1 || payload === -1) {
+        if (document.querySelector(".glyph-grid:hover, .glyph-zoom:hover")) {
+          st.setGlyphSize(st.glyphSize + payload * 4);
+          return;
+        }
+        const next = stepIndex(st.sizeIndex, payload, SIZES.length);
+        if (next !== st.sizeIndex) st.setSizeIndex(next);
+      }
+    }).then((fn) => {
+      if (dead) fn();
+      else unlistenNativeZoom = fn;
+    });
+
     return () => {
+      dead = true;
+      unlistenNativeZoom?.();
       window.removeEventListener("wheel", onWheel, wheelOpts);
       window.removeEventListener("gesturestart", onGestureStart, wheelOpts);
       window.removeEventListener("gesturechange", onGestureChange, wheelOpts);
@@ -422,13 +448,18 @@ export default function App() {
         st.setPaletteOpen(!st.paletteOpen);
       }
 
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && ["=", "+", "-", "_", "0"].includes(e.key)) {
+      const zoomIn =
+        ["=", "+"].includes(e.key) || e.code === "Equal" || e.code === "NumpadAdd";
+      const zoomOut =
+        ["-", "_"].includes(e.key) || e.code === "Minus" || e.code === "NumpadSubtract";
+      const zoomReset = e.key === "0" || e.code === "Digit0" || e.code === "Numpad0";
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && (zoomIn || zoomOut || zoomReset)) {
         const st = useFontStore.getState();
         if (st.compare || st.settingsOpen || st.helpOpen || st.aboutOpen || st.paletteOpen) return;
         e.preventDefault();
         const next =
-          e.key === "0" ? DEFAULT_SIZE_INDEX
-          : stepIndex(st.sizeIndex, e.key === "-" || e.key === "_" ? -1 : 1, SIZES.length);
+          zoomReset ? DEFAULT_SIZE_INDEX
+          : stepIndex(st.sizeIndex, zoomOut ? -1 : 1, SIZES.length);
         if (next !== st.sizeIndex) st.setSizeIndex(next);
       }
 
