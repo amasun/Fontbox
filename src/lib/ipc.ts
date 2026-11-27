@@ -213,10 +213,15 @@ export const ipc = {
     invoke<void>("set_font_active", { path, active }),
   setFontsActive: (paths: string[], active: boolean) =>
     invoke<void>("set_fonts_active", { paths, active }),
-  setFontsActiveSession: (paths: string[]) =>
-    invoke<void>("set_fonts_active_session", { paths }),
-  installFonts: (paths: string[], existing: string[], mode: InstallMode) =>
-    invoke<InstallResult>("install_fonts", { paths, existing, mode }),
+  setFontsActiveSession: (family: string, paths: string[]) =>
+    invoke<void>("set_fonts_active_session", { family, paths }),
+  getSessionActivated: () => invoke<string[]>("get_session_activated"),
+  removeSessionFamilies: (families: string[], paths: string[]) =>
+    invoke<void>("remove_session_families", { families, paths }),
+  deactivatedCount: () => invoke<number>("deactivated_count"),
+  recallDeactivated: () => invoke<number>("recall_deactivated"),
+  installFonts: (paths: string[], existing: string[], mode: InstallMode, destDir?: string | null) =>
+    invoke<InstallResult>("install_fonts", { paths, existing, mode, destDir: destDir ?? null }),
   uninstallFont: (path: string, family: string) =>
     invoke<TrashEntry>("uninstall_font", { path, family }),
   listTrash: () => invoke<TrashEntry[]>("list_trash"),

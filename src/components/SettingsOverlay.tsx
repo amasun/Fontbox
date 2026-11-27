@@ -15,12 +15,13 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { PillToggle } from "../design/primitives/PillToggle";
 import { springSoft } from "../design/springs";
 import { ipc } from "../lib/ipc";
+import { folderLabel } from "../lib/folders";
 import { toast } from "../design/primitives/Toast";
 import { useFontStore } from "../state/fontStore";
 import { useFocusTrap } from "../lib/useFocusTrap";
@@ -56,7 +57,8 @@ export function SettingsOverlay() {
   const scanning = useFontStore((s) => s.phase === "scanning");
   const scanProgress = useFontStore((s) => s.scanProgress);
   const trapRef = useFocusTrap<HTMLDivElement>(openState);
-  const [defaultLibDir, setDefaultLibDir] = useState("");
+  const onlineDownloadDir = useFontStore((s) => s.onlineDownloadDir);
+  const setOnlineDownloadDir = useFontStore((s) => s.setOnlineDownloadDir);
   const closeToTray = useFontStore((s) => s.closeToTray);
   const setCloseToTray = useFontStore((s) => s.setCloseToTray);
   const startMinimized = useFontStore((s) => s.startMinimized);
@@ -82,11 +84,6 @@ export function SettingsOverlay() {
   }, [openState, settings.affinityEnabled, pollAffinityLink]);
 
   useEffect(() => {
-    if (!openState || defaultLibDir) return;
-    void ipc.defaultLibraryDir().then(setDefaultLibDir).catch(() => {});
-  }, [openState, defaultLibDir]);
-
-  useEffect(() => {
     if (!openState) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSettingsOpen(false);
     window.addEventListener("keydown", onKey);
@@ -98,19 +95,6 @@ export function SettingsOverlay() {
     if (!dir || settings.extraDirs.includes(dir)) return;
     void updateSettings({ ...settings, extraDirs: [...settings.extraDirs, dir] });
   };
-
-  const pickLibraryDir = async () => {
-    const dir = await open({ directory: true, title: t("settings.libraryFolderTitle") });
-    if (!dir) return;
-    void updateSettings({ ...settings, libraryDir: dir, libraryDirEnabled: true });
-  };
-
-  const setCustomDirEnabled = (on: boolean) => {
-    if (on === settings.libraryDirEnabled) return;
-    void updateSettings({ ...settings, libraryDirEnabled: on });
-  };
-
-  const customDirActive = settings.libraryDirEnabled && settings.libraryDir != null;
 
   const affinityDetail = !settings.affinityEnabled
     ? t("settings.affinityDisabled")
@@ -340,57 +324,6 @@ export function SettingsOverlay() {
               </div>
             </section>
 
-            <section className="settings-section">
-              <div className="detail-heading">{t("settings.libraryFolder")}</div>
-              <div className="settings-row settings-col">
-                <div>
-                  <div className="settings-label">{t("settings.libraryFolder")}</div>
-                  <div className="settings-sub">{t("settings.libraryFolderSub")}</div>
-                </div>
-                <div className="settings-folders">
-                  <div className={`settings-folder ${customDirActive ? "settings-dim" : ""}`}>
-                    <span className="settings-folder-tag">{t("settings.libraryDefault")}</span>
-                    <button
-                      className="path-link detail-mono settings-folder-path"
-                      title={defaultLibDir}
-                      onClick={() => void revealItemInDir(defaultLibDir).catch(() => {})}
-                    >
-                      <FolderOpen size={13} strokeWidth={1.5} />
-                      <span className="settings-folder-path">{defaultLibDir}</span>
-                    </button>
-                  </div>
-                  <div className={`settings-row ${customDirActive ? "" : "settings-dim"}`}>
-                    <div className="settings-label">
-                      <PillToggle
-                        on={settings.libraryDirEnabled}
-                        onChange={(on) => setCustomDirEnabled(on)}
-                        label={t("settings.libraryCustom")}
-                      />
-                      <span className="settings-folder-path">{t("settings.libraryCustom")}</span>
-                    </div>
-                    <button className="settings-add-folder" onClick={() => void pickLibraryDir()}>
-                      <FolderPlus size={13} strokeWidth={1.5} />
-                      {t("settings.libraryAddFolder")}
-                    </button>
-                  </div>
-                  {settings.libraryDir && (
-                    <div className={`settings-folder ${customDirActive ? "" : "settings-dim"}`}>
-                      <button
-                        className="path-link detail-mono settings-folder-path"
-                        title={settings.libraryDir}
-                        onClick={() =>
-                          void revealItemInDir(settings.libraryDir ?? "").catch(() => {})
-                        }
-                      >
-                        <FolderOpen size={13} strokeWidth={1.5} />
-                        <span className="settings-folder-path">{settings.libraryDir}</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </section>
-
             {!IS_LINUX && (
               <section className="settings-section">
                 <div className="detail-heading">{t("settings.affinity")}</div>
@@ -448,6 +381,26 @@ export function SettingsOverlay() {
                   }}
                   label={t("settings.onlineEnable")}
                 />
+              </div>
+              <div className="settings-row">
+                <div>
+                  <div className="settings-label">{t("settings.onlineDest")}</div>
+                  <div className="settings-sub">{t("settings.onlineDestSub")}</div>
+                </div>
+                <select
+                  className="online-dest-select"
+                  aria-label={t("online.destAria")}
+                  value={onlineDownloadDir && settings.extraDirs.includes(onlineDownloadDir) ? onlineDownloadDir : ""}
+                  onChange={(e) => setOnlineDownloadDir(e.target.value || null)}
+                >
+                  <option value="">{t("online.destSystem")}</option>
+                  {settings.extraDirs.map((dir) => (
+                    <option key={dir} value={dir}>
+                      {t("online.destWatchedPrefix")}
+                      {folderLabel(dir)}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="settings-sub settings-hosts detail-mono">{t("settings.onlineHosts")}</div>
               <div className="settings-sub">{t("settings.onlineHelp")}</div>

@@ -45,9 +45,19 @@ fn sync_watched(
     path: &str,
     active: bool,
 ) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    if !active {
+        let ok = coretext::set_registered(std::path::Path::new(path), false);
+        crate::diag::log(&format!("macos: CoreText unregister {path}: {ok}"));
+    }
     let result = aliases.set(std::path::Path::new(path), active);
     if result.is_ok() {
         state.deactivated.remove(path);
+        #[cfg(target_os = "macos")]
+        if active {
+            let ok = coretext::set_registered(std::path::Path::new(path), true);
+            crate::diag::log(&format!("macos: CoreText register {path}: {ok}"));
+        }
     }
     crate::diag::activation(path, active, &result);
     result
@@ -65,6 +75,11 @@ fn refresh_watched(_state: &AppState) {}
 pub fn release(state: &AppState, path: &str) {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     if crate::aliases::applies(state, path) {
+        #[cfg(target_os = "macos")]
+        {
+            let ok = coretext::set_registered(std::path::Path::new(path), false);
+            crate::diag::log(&format!("macos: CoreText release {path}: {ok}"));
+        }
         let mut aliases = crate::aliases::Aliases::read(&crate::aliases::dir());
         if aliases.set(std::path::Path::new(path), false).is_ok() {
             refresh_watched(state);
@@ -272,11 +287,21 @@ fn sync_linked_alias(state: &AppState, path: &str, active: bool) -> Result<(), S
 
     if active {
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        if fs::symlink_metadata(&alias).is_ok() {
-            return Ok(());
+        if fs::symlink_metadata(&alias).is_err() {
+            std::os::unix::fs::symlink(source, &alias).map_err(|e| e.to_string())?;
         }
-        std::os::unix::fs::symlink(source, &alias).map_err(|e| e.to_string())
+        #[cfg(target_os = "macos")]
+        {
+            let ok = coretext::set_registered(source, true);
+            crate::diag::log(&format!("macos: CoreText register {}: {ok}", source.display()));
+        }
+        Ok(())
     } else {
+        #[cfg(target_os = "macos")]
+        {
+            let ok = coretext::set_registered(source, false);
+            crate::diag::log(&format!("macos: CoreText unregister {}: {ok}", source.display()));
+        }
         match fs::symlink_metadata(&alias) {
             Ok(meta) if meta.file_type().is_symlink() => {
                 fs::remove_file(&alias).map_err(|e| e.to_string())
@@ -547,10 +572,14 @@ fn apply(state: &mut AppState, path: &str, active: bool) -> Result<(), String> {
         };
         move_file(Path::new(&parked), Path::new(path))?;
         state.parked.remove(path);
+        let ok = coretext::set_registered(Path::new(path), true);
+        crate::diag::log(&format!("macos: CoreText register {path}: {ok}"));
     } else {
         if state.parked.contains_key(path) {
             return Ok(());
         }
+        let ok = coretext::set_registered(Path::new(path), false);
+        crate::diag::log(&format!("macos: CoreText unregister {path}: {ok}"));
         let file_name = Path::new(path)
             .file_name()
             .ok_or("invalid font path")?;
@@ -567,6 +596,71 @@ fn apply(state: &mut AppState, path: &str, active: bool) -> Result<(), String> {
             .insert(path.to_string(), dest.to_string_lossy().into_owned());
     }
     Ok(())
+}
+
+#[cfg(target_os = "macos")]
+mod coretext {
+    use std::ffi::c_void;
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::Path;
+
+    const K_CT_FONT_MANAGER_SCOPE_SESSION: u32 = 3;
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFURLCreateFromFileSystemRepresentation(
+            allocator: *const c_void,
+            buffer: *const u8,
+            buf_len: isize,
+            is_directory: u8,
+        ) -> *const c_void;
+        fn CFRelease(cf: *const c_void);
+    }
+
+    #[link(name = "CoreText", kind = "framework")]
+    extern "C" {
+        fn CTFontManagerRegisterFontsForURL(
+            font_url: *const c_void,
+            scope: u32,
+            error: *mut *const c_void,
+        ) -> u8;
+        fn CTFontManagerUnregisterFontsForURL(
+            font_url: *const c_void,
+            scope: u32,
+            error: *mut *const c_void,
+        ) -> u8;
+    }
+
+    /// Registers or unregisters a font file in the macOS session scope via CoreText
+    /// so running apps (e.g. Adobe Illustrator, Photoshop) receive font change notifications.
+    pub fn set_registered(path: &Path, active: bool) -> bool {
+        let bytes = path.as_os_str().as_bytes();
+        if bytes.is_empty() {
+            return false;
+        }
+        unsafe {
+            let url = CFURLCreateFromFileSystemRepresentation(
+                std::ptr::null(),
+                bytes.as_ptr(),
+                bytes.len() as isize,
+                0,
+            );
+            if url.is_null() {
+                return false;
+            }
+            let mut err: *const c_void = std::ptr::null();
+            let ok = if active {
+                CTFontManagerRegisterFontsForURL(url, K_CT_FONT_MANAGER_SCOPE_SESSION, &mut err)
+            } else {
+                CTFontManagerUnregisterFontsForURL(url, K_CT_FONT_MANAGER_SCOPE_SESSION, &mut err)
+            };
+            if !err.is_null() {
+                CFRelease(err);
+            }
+            CFRelease(url);
+            ok != 0
+        }
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -689,6 +783,21 @@ pub fn reconcile(state: &mut AppState) {
 #[cfg(target_os = "macos")]
 pub fn reconcile(state: &mut AppState) {
     settle_watched(state);
+    let targets = crate::aliases::Aliases::read(&crate::aliases::dir()).active_targets();
+    if !targets.is_empty() {
+        std::thread::spawn(move || {
+            let mut count = 0usize;
+            for target in &targets {
+                if coretext::set_registered(target, true) {
+                    count += 1;
+                }
+            }
+            crate::diag::log(&format!(
+                "macos: CoreText session-registered {count}/{} active watched font(s)",
+                targets.len()
+            ));
+        });
+    }
 }
 
 pub struct Probe {
@@ -729,6 +838,82 @@ pub fn is_active(probe: &Probe, state: &AppState, face: &crate::font_types::Font
 #[cfg(not(target_os = "windows"))]
 fn is_active_path(state: &AppState, path: &str) -> bool {
     !state.deactivated.contains(path) && !state.parked.contains_key(path)
+}
+
+pub fn count_deactivated(state: &AppState) -> usize {
+    #[cfg(target_os = "macos")]
+    {
+        let mut parked_files = std::collections::HashSet::new();
+        for parked in state.parked.values() {
+            if std::path::Path::new(parked).is_file() {
+                parked_files.insert(std::path::PathBuf::from(parked));
+            }
+        }
+        let dir = crate::store::app_data_dir().join("Deactivated");
+        let mut orphans = 0usize;
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for entry in entries.filter_map(Result::ok) {
+                let p = entry.path();
+                if p.is_file() && crate::parser::is_font_file(&p) && !parked_files.contains(&p) {
+                    orphans += 1;
+                }
+            }
+        }
+        let extra = state
+            .deactivated
+            .iter()
+            .filter(|p| !state.parked.contains_key(*p))
+            .count();
+        parked_files.len() + orphans + extra
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        state.deactivated.len()
+    }
+}
+
+pub fn recall_all_deactivated(state: &mut AppState) -> Result<usize, String> {
+    let mut paths: Vec<String> = state.parked.keys().cloned().collect();
+    for p in &state.deactivated {
+        if !state.parked.contains_key(p) {
+            paths.push(p.clone());
+        }
+    }
+    let batch = sync_many(state, &paths, true);
+    let mut recalled = batch.done.len();
+
+    #[cfg(target_os = "macos")]
+    {
+        let parked_dir = crate::store::app_data_dir().join("Deactivated");
+        let managed_dir = crate::scanner::effective_managed_dir(state.active_library_dir());
+        if let Ok(entries) = std::fs::read_dir(&parked_dir) {
+            let _ = std::fs::create_dir_all(&managed_dir);
+            for entry in entries.filter_map(Result::ok) {
+                let src = entry.path();
+                if !src.is_file() || !crate::parser::is_font_file(&src) {
+                    continue;
+                }
+                let Some(file_name) = src.file_name() else {
+                    continue;
+                };
+                let mut dest = managed_dir.join(file_name);
+                let mut n = 1usize;
+                while dest.exists() {
+                    dest = managed_dir.join(format!("{n}-{}", file_name.to_string_lossy()));
+                    n += 1;
+                }
+                if move_file(&src, &dest).is_ok() {
+                    let _ = coretext::set_registered(&dest, true);
+                    recalled += 1;
+                }
+            }
+        }
+    }
+
+    if recalled == 0 && !batch.failed.is_empty() {
+        return Err(batch.failed[0].clone());
+    }
+    Ok(recalled)
 }
 
 #[cfg(all(test, target_os = "linux"))]

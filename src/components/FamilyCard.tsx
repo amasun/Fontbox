@@ -11,7 +11,7 @@ import { openContextMenu } from "../design/primitives/ContextMenu";
 import { activeConflictsFor, conflictsFor, SIZES, useFontStore, type Family } from "../state/fontStore";
 import { playStar } from "../lib/sound";
 import { formatLabel, previewText, styleGroups, type StyleGroup } from "../lib/familyState";
-import { useT } from "../lib/i18n";
+import { useLocale, useT } from "../lib/i18n";
 import { SelectBox } from "./SelectBox";
 
 export function FormatBadge({
@@ -57,6 +57,7 @@ function FacePreview({
   const face = group.lead;
   const { fontFamily, failed } = useFontCss(face);
   const setStyleActive = useFontStore((s) => s.setStyleActive);
+  const isSession = useFontStore((s) => s.sessionActivated.includes(family));
   const sampleSize = Math.min(size, 32);
   const ink = useInkPadding(
     fontFamily,
@@ -116,6 +117,7 @@ function FacePreview({
         <PillToggle
           on={group.active}
           mixed={group.partial}
+          variant={isSession ? "session" : "default"}
           onChange={(on) => void setStyleActive(family, group.key, on)}
           label={t(group.active ? "style.deactivate" : "style.activate", { family, style: group.style })}
         />
@@ -134,6 +136,8 @@ export const FamilyCard = memo(function FamilyCard({ family }: { family: Family 
   const previewUppercase = useFontStore((s) => s.previewUppercase);
   const sizeIndex = useFontStore((s) => s.sizeIndex);
   const setFamilyActive = useFontStore((s) => s.setFamilyActive);
+  const activateFamilySession = useFontStore((s) => s.activateFamilySession);
+  const isSession = useFontStore((s) => s.sessionActivated.includes(family.name));
   const selectWith = useFontStore((s) => s.selectWith);
   const selected = useFontStore((s) => s.selection.includes(family.name));
   const favorite = useFontStore((s) => s.favorites.includes(family.name));
@@ -154,10 +158,11 @@ export const FamilyCard = memo(function FamilyCard({ family }: { family: Family 
   const [expanded, setExpanded] = useState(expandAll);
   useEffect(() => setExpanded(expandAll), [expandAll]);
 
+  const locale = useLocale();
   const size = SIZES[sizeIndex];
   const lead = family.faces.find((f) => f.style === "Regular") ?? family.faces[0];
   const { fontFamily, failed } = useFontCss(lead);
-  const text = previewText(sampleText, family.name, previewUppercase);
+  const text = previewText(sampleText, family.name, previewUppercase, family.scripts, locale);
   const ink = useInkPadding(fontFamily, text, size, 1.15, lead.italic);
   const canExpand = family.styleCount > 1;
   const showStyles = expanded && canExpand;
@@ -195,8 +200,8 @@ export const FamilyCard = memo(function FamilyCard({ family }: { family: Family 
     >
       <header className="card-head">
         <SelectBox family={family.name} />
-        <FormatBadge formats={family.formats} isVariable={family.isVariable} />
         <span className="card-name">{family.name}</span>
+        <FormatBadge formats={family.formats} isVariable={family.isVariable} />
         {canExpand && (
           <motion.button
             className="card-expand"
@@ -281,7 +286,11 @@ export const FamilyCard = memo(function FamilyCard({ family }: { family: Family 
           <PillToggle
             on={family.active}
             mixed={family.partial}
-            onChange={(on) => void setFamilyActive(family.name, on)}
+            variant={isSession ? "session" : "default"}
+            onChange={(on, e) => {
+              if (on && (e.metaKey || e.ctrlKey)) void activateFamilySession(family.name);
+              else void setFamilyActive(family.name, on);
+            }}
             label={t(family.active ? "card.deactivate" : "card.activate", { name: family.name })}
           />
         ) : family.webOnly ? (

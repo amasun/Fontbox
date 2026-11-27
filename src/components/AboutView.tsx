@@ -1,13 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { ArrowUpRight, Download, Globe, HardDrive } from "lucide-react";
+import { ArrowUpRight, Download, Globe, HardDrive, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { spring, springSoft, staggerDelay } from "../design/springs";
+import { springSoft, staggerDelay } from "../design/springs";
 import { toast } from "../design/primitives/Toast";
 import { t as translate, useT, type TKey } from "../lib/i18n";
 import { APP_LICENSE, APP_VERSION } from "../lib/version";
 import { ipc } from "../lib/ipc";
+import { useFontStore } from "../state/fontStore";
+import { useFocusTrap } from "../lib/useFocusTrap";
 
 function GithubGlyph({ size = 16 }: { size?: number }) {
   return (
@@ -52,6 +54,9 @@ const STACK = ["Tauri v2", "Rust", "React 19", "TypeScript", "Vite", "pnpm"];
 
 export function AboutView() {
   const t = useT();
+  const open = useFontStore((s) => s.aboutOpen);
+  const setAboutOpen = useFontStore((s) => s.setAboutOpen);
+  const trapRef = useFocusTrap<HTMLDivElement>(open);
   const [portable, setPortable] = useState<string | null>(null);
   useEffect(() => {
     ipc
@@ -59,59 +64,94 @@ export function AboutView() {
       .then(setPortable)
       .catch(() => setPortable(null));
   }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setAboutOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, setAboutOpen]);
+
   return (
-    <motion.div
-      className="about-view"
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={spring}
-    >
-      <img className="about-icon" src="/icon-512.png" alt="" draggable={false} />
-      <h1 className="about-name">ZFontManager</h1>
-      <div className="about-version tabular">
-        {t("about.version", { version: APP_VERSION, license: APP_LICENSE })}
-      </div>
-      {portable && (
-        <button
-          className="about-portable"
-          title={portable}
-          onClick={() => void revealItemInDir(portable)}
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          className="compare-backdrop settings-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          onClick={() => setAboutOpen(false)}
         >
-          <HardDrive size={12} strokeWidth={1.75} />
-          {t("about.portable")}
-        </button>
-      )}
-      <p className="about-desc">{t("about.desc")}</p>
-
-      <div className="about-stack" aria-label={t("about.stackAria")}>
-        {STACK.map((t) => (
-          <span key={t} className="about-chip tabular">
-            {t}
-          </span>
-        ))}
-      </div>
-
-      <div className="about-links">
-        {LINKS.map((l, i) => (
-          <motion.button
-            key={l.url}
-            className="about-link"
-            onClick={() => openUrl(l.url)}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ ...springSoft, delay: staggerDelay(i) }}
-            whileHover={{ y: -1 }}
-            whileTap={{ scale: 0.98 }}
+          <motion.div
+            ref={trapRef}
+            className="about-panel glass-e3"
+            initial={{ y: 24, scale: 0.97, opacity: 0 }}
+            animate={{ y: 0, scale: 1, opacity: 1 }}
+            exit={{ y: 16, scale: 0.98, opacity: 0 }}
+            transition={springSoft}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label={t("side.about")}
           >
-            <span className="about-link-icon">{l.icon}</span>
-            <span className="about-link-text">
-              <span className="about-link-label">{t(l.key)}</span>
-              <span className="about-link-sub detail-mono">{l.sub}</span>
-            </span>
-            <ArrowUpRight size={14} strokeWidth={1.5} className="about-link-arrow" />
-          </motion.button>
-        ))}
-      </div>
-    </motion.div>
+            <button
+              className="detail-close about-close"
+              aria-label={t("titlebar.close")}
+              onClick={() => setAboutOpen(false)}
+            >
+              <X size={15} strokeWidth={1.5} />
+            </button>
+            <div className="about-view">
+              <img className="about-icon" src="/icon-512.png" alt="" draggable={false} />
+              <h1 className="about-name">ZFontManager</h1>
+              <div className="about-version tabular">
+                {t("about.version", { version: APP_VERSION, license: APP_LICENSE })}
+              </div>
+              {portable && (
+                <button
+                  className="about-portable"
+                  title={portable}
+                  onClick={() => void revealItemInDir(portable)}
+                >
+                  <HardDrive size={12} strokeWidth={1.75} />
+                  {t("about.portable")}
+                </button>
+              )}
+              <p className="about-desc">{t("about.desc")}</p>
+
+              <div className="about-stack" aria-label={t("about.stackAria")}>
+                {STACK.map((s) => (
+                  <span key={s} className="about-chip tabular">
+                    {s}
+                  </span>
+                ))}
+              </div>
+
+              <div className="about-links">
+                {LINKS.map((l, i) => (
+                  <motion.button
+                    key={l.url}
+                    className="about-link"
+                    onClick={() => openUrl(l.url)}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ ...springSoft, delay: staggerDelay(i) }}
+                    whileHover={{ y: -1 }}
+                    whileTap={{ scale: 0.98 }}
+                  >
+                    <span className="about-link-icon">{l.icon}</span>
+                    <span className="about-link-text">
+                      <span className="about-link-label">{t(l.key)}</span>
+                      <span className="about-link-sub detail-mono">{l.sub}</span>
+                    </span>
+                    <ArrowUpRight size={14} strokeWidth={1.5} className="about-link-arrow" />
+                  </motion.button>
+                ))}
+              </div>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

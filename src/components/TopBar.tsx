@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import {
+  ALargeSmall,
   ArrowUpDown,
   Check,
   CheckCheck,
@@ -11,9 +12,7 @@ import {
   LayoutGrid,
   List,
   RefreshCw,
-  RotateCcw,
-  Search,
-  Type,
+  Rows3,
   X,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
@@ -428,16 +427,20 @@ function CompareButton() {
 
 export function TopBar() {
   const t = useT();
-  const sampleText = useFontStore((s) => s.sampleText);
-  const setSampleText = useFontStore((s) => s.setSampleText);
-  const previewUppercase = useFontStore((s) => s.previewUppercase);
-  const setPreviewUppercase = useFontStore((s) => s.setPreviewUppercase);
+  const navKind = useFontStore((s) => s.nav.kind);
+  const onlineEnabled = useFontStore((s) => s.settings.onlineFontsEnabled);
+  const onlineSource = useFontStore((s) => s.onlineSource);
+  const setOnlineSource = useFontStore((s) => s.setOnlineSource);
+  const onlineLoading = useFontStore((s) => s.onlineLoading);
+  const nerdLoading = useFontStore((s) => s.nerdLoading);
+  const onlineViewMode = useFontStore((s) => s.onlineViewMode);
+  const setOnlineViewMode = useFontStore((s) => s.setOnlineViewMode);
+  const loadOnline = useFontStore((s) => s.loadOnlineCatalogue);
+  const loadNerd = useFontStore((s) => s.loadNerdCatalogue);
   const sizeIndex = useFontStore((s) => s.sizeIndex);
   const setSizeIndex = useFontStore((s) => s.setSizeIndex);
   const viewMode = useFontStore((s) => s.viewMode);
   const setViewMode = useFontStore((s) => s.setViewMode);
-  const search = useFontStore((s) => s.search);
-  const setSearch = useFontStore((s) => s.setSearch);
   const listing = useFontStore(
     (s) => !["trash", "about", "online"].includes(s.nav.kind) && s.viewMode !== "waterfall",
   );
@@ -447,17 +450,18 @@ export function TopBar() {
   const barRef = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(Infinity);
   useLayoutEffect(() => {
+    if (navKind === "online" || navKind === "trash") return;
     const el = barRef.current;
     if (!el) return;
     setWidth(el.clientWidth);
     const ro = new ResizeObserver(() => setWidth(el.clientWidth));
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [navKind]);
   const localePref = useLocalePref();
-  const [fit, setFit] = useState({ wide: 980, stacked: 680 });
-  useEffect(() => setFit({ wide: 980, stacked: 680 }), [localePref]);
-  const stacked = width < 920;
+  const [fit, setFit] = useState({ wide: 640, stacked: 440 });
+  useEffect(() => setFit({ wide: 640, stacked: 440 }), [localePref]);
+  const stacked = width < 520;
   const compact = stacked ? width < fit.stacked : width < fit.wide;
   useLayoutEffect(() => {
     const el = barRef.current;
@@ -468,6 +472,116 @@ export function TopBar() {
     );
   });
 
+  if (navKind === "trash" || (navKind === "online" && !onlineEnabled)) {
+    return null;
+  }
+
+  const sizeControl = (
+    <div className="topbar-size" style={{ "--fill": `${fill}%` } as CSSProperties}>
+      <button
+        type="button"
+        className="sort-btn size-trigger"
+        aria-label={t("top.sizeAria")}
+        title={t("top.sizeAria")}
+      >
+        <ALargeSmall size={14} strokeWidth={1.6} />
+        <span className="size-value tabular">{SIZES[sizeIndex]}</span>
+      </button>
+      <div className="size-popover">
+        <div className="size-popover-inner glass-e3">
+          <input
+            type="range"
+            min={0}
+            max={SIZES.length - 1}
+            step={1}
+            value={sizeIndex}
+            onChange={(e) => setSizeIndex(Number(e.target.value))}
+            aria-label={t("top.sizeAria")}
+          />
+          <span className="size-value tabular">{SIZES[sizeIndex]}</span>
+        </div>
+      </div>
+    </div>
+  );
+
+  if (navKind === "online") {
+    const isLoading = onlineSource === "nerd" ? nerdLoading : onlineLoading;
+    return (
+      <motion.header
+        ref={barRef}
+        className="topbar topbar-online"
+        initial={{ y: -32, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ ...springSoft, delay: 0.06 }}
+      >
+        <div className="topbar-online-sources" role="tablist" aria-label={t("online.sources")}>
+          {(["google", "nerd"] as const).map((src) => (
+            <button
+              key={src}
+              role="tab"
+              aria-selected={onlineSource === src}
+              className={`online-chip${onlineSource === src ? " online-chip-on" : ""}`}
+              onClick={() => setOnlineSource(src)}
+            >
+              {t(src === "google" ? "online.source.google" : "online.source.nerd")}
+            </button>
+          ))}
+        </div>
+
+        <div className="topbar-online-right">
+          {sizeControl}
+
+          <motion.button
+            className="sort-btn"
+            onClick={() => void (onlineSource === "nerd" ? loadNerd(true) : loadOnline(true))}
+            disabled={isLoading}
+            aria-label={t("online.refresh")}
+            title={t("online.refresh")}
+            whileTap={{ scale: 0.96 }}
+          >
+            <RefreshCw size={13} strokeWidth={1.6} className={isLoading ? "spin" : undefined} />
+            <span className="topbar-label">{t("online.refresh")}</span>
+          </motion.button>
+
+          <div className="view-toggle" role="tablist" aria-label={t("top.viewMode")}>
+            {(["rows", "grid", "list"] as const).map((mode) => (
+              <motion.button
+                key={mode}
+                role="tab"
+                aria-label={t(
+                  mode === "rows"
+                    ? "online.viewRows"
+                    : mode === "grid"
+                      ? "palette.viewGrid"
+                      : "palette.viewList",
+                )}
+                title={t(
+                  mode === "rows"
+                    ? "online.viewRows"
+                    : mode === "grid"
+                      ? "palette.viewGrid"
+                      : "palette.viewList",
+                )}
+                aria-selected={onlineViewMode === mode}
+                className={`view-btn ${onlineViewMode === mode ? "view-btn-active" : ""}`}
+                onClick={() => setOnlineViewMode(mode)}
+                whileTap={{ scale: 0.94 }}
+              >
+                {mode === "rows" ? (
+                  <Rows3 size={15} strokeWidth={1.5} />
+                ) : mode === "grid" ? (
+                  <LayoutGrid size={15} strokeWidth={1.5} />
+                ) : (
+                  <List size={15} strokeWidth={1.5} />
+                )}
+              </motion.button>
+            ))}
+          </div>
+        </div>
+      </motion.header>
+    );
+  }
+
   return (
     <motion.header
       ref={barRef}
@@ -476,71 +590,7 @@ export function TopBar() {
       animate={{ y: 0, opacity: 1 }}
       transition={{ ...springSoft, delay: 0.06 }}
     >
-      <div className="topbar-field topbar-search">
-        <Search size={14} strokeWidth={1.5} className="field-icon" />
-        <input
-          id="global-search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={t("top.searchPlaceholder")}
-          aria-label={t("top.searchAria")}
-          spellCheck={false}
-        />
-        {search.length > 0 && (
-          <button
-            className="search-clear"
-            onClick={() => setSearch("")}
-            aria-label={t("top.searchClear")}
-          >
-            <X size={13} strokeWidth={2} />
-          </button>
-        )}
-      </div>
-
-      <div className="topbar-field topbar-sample">
-        <Type size={14} strokeWidth={1.5} className="field-icon" />
-        <input
-          value={sampleText}
-          onChange={(e) => setSampleText(e.target.value)}
-          placeholder={t("top.samplePlaceholder")}
-          aria-label={t("top.sampleAria")}
-          spellCheck={false}
-        />
-        {sampleText !== t("preview.defaultSample") && (
-          <button
-            className="search-clear sample-reset"
-            onClick={() => setSampleText(t("preview.defaultSample"))}
-            aria-label={t("top.resetSample")}
-            title={t("top.resetSample")}
-          >
-            <RotateCcw size={12} strokeWidth={2} />
-          </button>
-        )}
-        <button
-          className={`case-toggle ${previewUppercase ? "case-toggle-on" : ""}`}
-          aria-label={t("top.uppercase")}
-          aria-pressed={previewUppercase}
-          title={t("top.uppercase")}
-          onClick={() => setPreviewUppercase(!previewUppercase)}
-        >
-          AA
-        </button>
-      </div>
-
-      {stacked && <span className="topbar-break" aria-hidden="true" />}
-
-      <div className="topbar-size" style={{ "--fill": `${fill}%` } as CSSProperties}>
-        <input
-          type="range"
-          min={0}
-          max={SIZES.length - 1}
-          step={1}
-          value={sizeIndex}
-          onChange={(e) => setSizeIndex(Number(e.target.value))}
-          aria-label={t("top.sizeAria")}
-        />
-        <span className="size-value tabular">{SIZES[sizeIndex]}</span>
-      </div>
+      {sizeControl}
 
       <FilterMenu />
 
@@ -555,26 +605,39 @@ export function TopBar() {
       {viewMode === "grid" && <ExpandStylesButton />}
 
       <div className="view-toggle" role="tablist" aria-label={t("top.viewMode")}>
-        {(["grid", "list", "cards"] as const).map((mode) => (
-          <motion.button
-            key={mode}
-            role="tab"
-            aria-label={t(mode === "grid" ? "palette.viewGrid" : mode === "list" ? "palette.viewList" : "palette.viewCards")}
-            title={t(mode === "grid" ? "palette.viewGrid" : mode === "list" ? "palette.viewList" : "palette.viewCards")}
-            aria-selected={viewMode === mode}
-            className={`view-btn ${viewMode === mode ? "view-btn-active" : ""}`}
-            onClick={() => setViewMode(mode)}
-            whileTap={{ scale: 0.94 }}
-          >
-            {mode === "grid" ? (
-              <LayoutGrid size={15} strokeWidth={1.5} />
-            ) : mode === "list" ? (
-              <List size={15} strokeWidth={1.5} />
-            ) : (
-              <GalleryVerticalEnd size={15} strokeWidth={1.5} />
-            )}
-          </motion.button>
-        ))}
+        {(["grid", "tiles", "list", "cards"] as const).map((mode) => {
+          const label = t(
+            mode === "grid"
+              ? "online.viewRows"
+              : mode === "tiles"
+                ? "palette.viewGrid"
+                : mode === "list"
+                  ? "palette.viewList"
+                  : "palette.viewCards",
+          );
+          return (
+            <motion.button
+              key={mode}
+              role="tab"
+              aria-label={label}
+              title={label}
+              aria-selected={viewMode === mode}
+              className={`view-btn ${viewMode === mode ? "view-btn-active" : ""}`}
+              onClick={() => setViewMode(mode)}
+              whileTap={{ scale: 0.94 }}
+            >
+              {mode === "grid" ? (
+                <Rows3 size={15} strokeWidth={1.5} />
+              ) : mode === "tiles" ? (
+                <LayoutGrid size={15} strokeWidth={1.5} />
+              ) : mode === "list" ? (
+                <List size={15} strokeWidth={1.5} />
+              ) : (
+                <GalleryVerticalEnd size={15} strokeWidth={1.5} />
+              )}
+            </motion.button>
+          );
+        })}
       </div>
     </motion.header>
   );

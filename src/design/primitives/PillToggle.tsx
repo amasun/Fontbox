@@ -7,12 +7,13 @@ interface Props {
   on: boolean;
   mixed?: boolean;
   disabled?: boolean;
-  onChange: (on: boolean) => void;
+  onChange: (on: boolean, e: React.MouseEvent<HTMLButtonElement>) => void;
   label: string;
   size?: "sm" | "lg";
+  variant?: "default" | "session";
 }
 
-export function PillToggle({ on, mixed = false, disabled, onChange, label, size = "sm" }: Props) {
+export function PillToggle({ on, mixed = false, disabled, onChange, label, size = "sm", variant = "default" }: Props) {
   const isMixed = mixed && !on;
   const [pressed, setPressed] = useState(false);
 
@@ -22,11 +23,11 @@ export function PillToggle({ on, mixed = false, disabled, onChange, label, size 
       aria-checked={isMixed ? "mixed" : on}
       aria-label={label}
       disabled={disabled}
-      className={`pill-toggle pill-${size} ${on ? "pill-on" : ""} ${isMixed ? "pill-mixed" : ""}`}
+      className={`pill-toggle pill-${size} ${variant === "session" ? "pill-session" : ""} ${on ? "pill-on" : ""} ${isMixed ? "pill-mixed" : ""}`}
       onClick={(e) => {
         e.stopPropagation();
         playToggle(!on);
-        onChange(!on);
+        onChange(!on, e);
       }}
       onPointerDown={() => !disabled && setPressed(true)}
       onPointerUp={() => setPressed(false)}

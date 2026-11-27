@@ -1,12 +1,12 @@
 import { AnimatePresence, motion } from "motion/react";
 import {
+  Activity,
   CaseUpper,
   CheckCheck,
   ChevronsUpDown,
   Clock,
   Columns2,
   Command,
-  FolderOpen,
   GalleryVerticalEnd,
   History,
   Info,
@@ -15,13 +15,14 @@ import {
   LayoutGrid,
   Library,
   List,
-  Monitor,
   PenTool,
   Power,
   PowerOff,
   RefreshCw,
+  RotateCcw,
   Rows3,
   Search,
+  Tag,
   Settings,
   Star,
   SunMoon,
@@ -77,6 +78,12 @@ export function CommandPalette() {
     const close = () => setOpen(false);
     const base: Cmd[] = [
       {
+        id: "nav-search",
+        label: t("palette.goSearch"),
+        icon: <Search size={14} strokeWidth={1.5} />,
+        run: () => s.setNav({ kind: "search" }),
+      },
+      {
         id: "nav-library",
         label: t("palette.goLibrary"),
         icon: <Library size={14} strokeWidth={1.5} />,
@@ -107,16 +114,16 @@ export function CommandPalette() {
         run: () => s.setNav({ kind: "activatedSession" }),
       },
       {
-        id: "nav-deactivated",
-        label: t("palette.goDeactivated"),
-        icon: <PowerOff size={14} strokeWidth={1.5} />,
-        run: () => s.setNav({ kind: "deactivated" }),
+        id: "nav-recently-used",
+        label: t("palette.goRecentlyUsed"),
+        icon: <Activity size={14} strokeWidth={1.5} />,
+        run: () => s.setNav({ kind: "recentlyUsed" }),
       },
       {
-        id: "nav-system",
-        label: t("palette.goSystem"),
-        icon: <Monitor size={14} strokeWidth={1.5} />,
-        run: () => s.setNav({ kind: "system" }),
+        id: "nav-parked",
+        label: t("palette.goParked"),
+        icon: <PowerOff size={14} strokeWidth={1.5} />,
+        run: () => s.setNav({ kind: "parked" }),
       },
       {
         id: "nav-trash",
@@ -128,7 +135,7 @@ export function CommandPalette() {
         id: "nav-about",
         label: t("palette.about"),
         icon: <Info size={14} strokeWidth={1.5} />,
-        run: () => s.setNav({ kind: "about" }),
+        run: () => s.setAboutOpen(true),
       },
       ...Object.keys(s.collections)
         .sort((a, b) => a.localeCompare(b))
@@ -136,15 +143,21 @@ export function CommandPalette() {
           (name): Cmd => ({
             id: `nav-col-${name}`,
             label: t("palette.openCollection", { name }),
-            icon: <FolderOpen size={14} strokeWidth={1.5} />,
+            icon: <Tag size={14} strokeWidth={1.5} />,
             run: () => s.setNav({ kind: "collection", name }),
           }),
         ),
       {
         id: "view-grid",
+        label: t("online.viewRows"),
+        icon: <Rows3 size={14} strokeWidth={1.5} />,
+        run: () => s.setViewMode("grid"),
+      },
+      {
+        id: "view-tiles",
         label: t("palette.viewGrid"),
         icon: <LayoutGrid size={14} strokeWidth={1.5} />,
-        run: () => s.setViewMode("grid"),
+        run: () => s.setViewMode("tiles"),
       },
       {
         id: "view-list",
@@ -244,6 +257,12 @@ export function CommandPalette() {
         label: t("palette.rescan"),
         icon: <RefreshCw size={14} strokeWidth={1.5} />,
         run: () => void s.rescan(),
+      },
+      {
+        id: "recall-deactivated",
+        label: t("palette.recallDeactivated"),
+        icon: <RotateCcw size={14} strokeWidth={1.5} />,
+        run: () => void s.recallDeactivated(),
       },
       {
         id: "settings",

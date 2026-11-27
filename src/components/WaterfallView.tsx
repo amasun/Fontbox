@@ -3,7 +3,7 @@ import { Rows3 } from "lucide-react";
 import { spring, staggerDelay } from "../design/springs";
 import { useFontCss } from "../lib/fontLoader";
 import { useFontStore, type Family } from "../state/fontStore";
-import { useT } from "../lib/i18n";
+import { useLocale, useT } from "../lib/i18n";
 import { previewText } from "../lib/familyState";
 import { useInkPadding } from "../lib/inkFit";
 
@@ -30,6 +30,7 @@ function WaterfallText({
 
 export function WaterfallView({ families }: { families: Family[] }) {
   const t = useT();
+  const locale = useLocale();
   const selectedFamily = useFontStore((s) => s.selectedFamily);
   const sampleText = useFontStore((s) => s.sampleText);
   const previewUppercase = useFontStore((s) => s.previewUppercase);
@@ -57,7 +58,7 @@ export function WaterfallView({ families }: { families: Family[] }) {
     );
   }
 
-  const text = previewText(sampleText, family.name, previewUppercase);
+  const text = previewText(sampleText, family.name, previewUppercase, family.scripts, locale);
   return (
     <div className="waterfall-view">
       <div className="waterfall-head">

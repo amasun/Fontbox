@@ -78,6 +78,7 @@ async fn scan_fonts(app: tauri::AppHandle) -> Result<Vec<FontFace>, String> {
 #[tauri::command]
 fn set_font_active(store: State<Store>, path: String, active: bool) -> Result<(), String> {
     let mut state = store.0.lock().map_err(|e| e.to_string())?;
+    state.session_paths.retain(|p| p != &path);
     activation::sync(&mut state, &path, active)?;
     store::save(&state)
 }
@@ -85,6 +86,8 @@ fn set_font_active(store: State<Store>, path: String, active: bool) -> Result<()
 #[tauri::command]
 fn set_fonts_active(store: State<Store>, paths: Vec<String>, active: bool) -> Result<(), String> {
     let mut state = store.0.lock().map_err(|e| e.to_string())?;
+    let touched: std::collections::HashSet<&str> = paths.iter().map(String::as_str).collect();
+    state.session_paths.retain(|p| !touched.contains(p.as_str()));
 
     let batch = activation::sync_many(&mut state, &paths, active);
     store::save(&state)?;
@@ -99,13 +102,17 @@ async fn install_fonts(
     paths: Vec<String>,
     existing: Vec<String>,
     mode: String,
+    dest_dir: Option<String>,
 ) -> Result<installer::InstallResult, String> {
     let mode = installer::InstallMode::parse(&mode)?;
     let library_dir = {
         let state = store.0.lock().map_err(|e| e.to_string())?;
         state.active_library_dir().map(|s| s.to_owned())
     };
-    let library = scanner::effective_managed_dir(library_dir.as_deref());
+    let library = match dest_dir.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(custom) => std::path::PathBuf::from(custom),
+        None => scanner::effective_managed_dir(library_dir.as_deref()),
+    };
     let known: std::collections::HashSet<String> = existing.into_iter().collect();
     let scope_app = app.clone();
     let mut result =
@@ -141,8 +148,12 @@ async fn install_fonts(
 fn uninstall_font(store: State<Store>, path: String, family: String) -> Result<TrashEntry, String> {
     {
         let mut state = store.0.lock().map_err(|e| e.to_string())?;
+        let had_session = state.session_paths.iter().any(|p| p == &path);
+        state.session_paths.retain(|p| p != &path);
         if state.deactivated.contains(&path) {
             activation::sync(&mut state, &path, true)?;
+            store::save(&state)?;
+        } else if had_session {
             store::save(&state)?;
         }
         if state.linked.contains(&path) {
@@ -616,36 +627,87 @@ fn read_text_file(path: String) -> Result<String, String> {
     std::fs::read_to_string(&path).map_err(|e| e.to_string())
 }
 
-static SESSION_ACTIVATED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-
 #[tauri::command]
-fn set_fonts_active_session(store: State<Store>, paths: Vec<String>) -> Result<(), String> {
+fn set_fonts_active_session(
+    store: State<Store>,
+    family: String,
+    paths: Vec<String>,
+) -> Result<(), String> {
     let mut state = store.0.lock().map_err(|e| e.to_string())?;
     let total = paths.len();
     let batch = activation::sync_many(&mut state, &paths, true);
+    if !batch.done.is_empty() || batch.failed.is_empty() {
+        if !state.session_families.contains(&family) {
+            state.session_families.push(family);
+        }
+        for p in &batch.done {
+            if !state.session_paths.contains(p) {
+                state.session_paths.push(p.clone());
+            }
+        }
+        if batch.failed.is_empty() {
+            for p in &paths {
+                if !state.session_paths.contains(p) {
+                    state.session_paths.push(p.clone());
+                }
+            }
+        }
+    }
     store::save(&state)?;
     diag::batch(true, total, batch.failed.len());
-    if let Ok(mut session) = SESSION_ACTIVATED.lock() {
-        session.extend(batch.done);
-    }
     activation::batch_error(&batch.failed, total)
+}
+
+#[tauri::command]
+fn get_session_activated(store: State<Store>) -> Result<Vec<String>, String> {
+    let state = store.0.lock().map_err(|e| e.to_string())?;
+    Ok(state.session_families.clone())
+}
+
+#[tauri::command]
+fn deactivated_count(store: State<Store>) -> Result<usize, String> {
+    let state = store.0.lock().map_err(|e| e.to_string())?;
+    Ok(activation::count_deactivated(&state))
+}
+
+#[tauri::command]
+fn recall_deactivated(store: State<Store>) -> Result<usize, String> {
+    let mut state = store.0.lock().map_err(|e| e.to_string())?;
+    let count = activation::recall_all_deactivated(&mut state)?;
+    store::save(&state)?;
+    Ok(count)
+}
+
+#[tauri::command]
+fn remove_session_families(
+    store: State<Store>,
+    families: Vec<String>,
+    paths: Vec<String>,
+) -> Result<(), String> {
+    let mut state = store.0.lock().map_err(|e| e.to_string())?;
+    let fam_set: std::collections::HashSet<&str> = families.iter().map(String::as_str).collect();
+    let path_set: std::collections::HashSet<&str> = paths.iter().map(String::as_str).collect();
+    let before_f = state.session_families.len();
+    let before_p = state.session_paths.len();
+    state.session_families.retain(|f| !fam_set.contains(f.as_str()));
+    state.session_paths.retain(|p| !path_set.contains(p.as_str()));
+    if state.session_families.len() != before_f || state.session_paths.len() != before_p {
+        store::save(&state)?;
+    }
+    Ok(())
 }
 
 fn revert_session_activations(app: &tauri::AppHandle) {
     use tauri::Manager;
-    let paths: Vec<String> = match SESSION_ACTIVATED.lock() {
-        Ok(mut s) => std::mem::take(&mut *s),
-        Err(_) => return,
-    };
-    if paths.is_empty() {
-        return;
-    }
     let store = app.state::<Store>();
     let mut guard = match store.0.lock() {
         Ok(g) => g,
         Err(_) => return,
     };
-    activation::sync_many(&mut guard, &paths, false);
+    let paths = guard.session_paths.clone();
+    if !paths.is_empty() {
+        activation::sync_many(&mut guard, &paths, false);
+    }
     affinity::revert_session(&mut guard);
     let _ = store::save(&guard);
 }
@@ -942,6 +1004,17 @@ pub fn run() {
     let mut state = store::load();
     diag::session_start();
     activation::reconcile(&mut state);
+    let before_session_paths = state.session_paths.len();
+    state
+        .session_paths
+        .retain(|p| std::path::Path::new(p).exists() || state.parked.contains_key(p));
+    let restore_paths = state.session_paths.clone();
+    if !restore_paths.is_empty() {
+        activation::sync_many(&mut state, &restore_paths, true);
+        let _ = store::save(&state);
+    } else if state.session_paths.len() != before_session_paths {
+        let _ = store::save(&state);
+    }
 
     let watch_enabled = state.watch_enabled;
     let ui_scale_pref = state
@@ -1011,6 +1084,10 @@ pub fn run() {
             set_font_active,
             set_fonts_active,
             set_fonts_active_session,
+            get_session_activated,
+            remove_session_families,
+            deactivated_count,
+            recall_deactivated,
             install_fonts,
             uninstall_font,
             list_trash,

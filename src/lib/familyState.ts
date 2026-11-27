@@ -1,4 +1,6 @@
 import type { FontFace } from "./ipc";
+import type { LocaleCode } from "./i18n.ts";
+import { autoSampleForScripts } from "./samplePresets.ts";
 
 export interface FamilyActivation {
   active: boolean;
@@ -24,8 +26,19 @@ const FORMAT_RANK: Record<string, number> = { otf: 0, ttf: 1, woff2: 2, woff: 3 
 
 export const isWebFormat = (format: string) => format === "woff" || format === "woff2";
 
-export function previewText(sample: string, fallback: string, uppercase: boolean): string {
-  const text = sample.trim() || fallback;
+export function previewText(
+  sample: string,
+  fallback: string,
+  uppercase: boolean,
+  scripts?: readonly string[],
+  locale: LocaleCode = "en",
+): string {
+  const trimmed = sample.trim();
+  const text =
+    trimmed ||
+    (scripts && scripts.length > 0
+      ? autoSampleForScripts(scripts, locale, fallback)
+      : fallback);
   return uppercase ? text.toLocaleUpperCase() : text;
 }
 

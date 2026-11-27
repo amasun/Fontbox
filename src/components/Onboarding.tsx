@@ -29,7 +29,7 @@ const STEPS: TourStep[] = [
     body: "tour.size.body",
   },
   {
-    target: ".topbar-search",
+    target: '[data-tour="search"]',
     title: "tour.search.title",
     body: "tour.search.body",
   },

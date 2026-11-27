@@ -20,7 +20,14 @@ import {
 } from "../lib/ipc";
 import { matchAffinityFonts, type AffinityEvent } from "../lib/affinity";
 import { familyActivation, isWebFormat, pathsToToggle, sortFormats, styleGroups } from "../lib/familyState";
-import { folderGroups, inFolder } from "../lib/folders";
+import { folderGroups } from "../lib/folders";
+import {
+  detectNewFamilies,
+  pruneRecentImports,
+  recentImportNames,
+  recordRecentImports,
+} from "../lib/recentImports";
+import { filterAndSortFamilies } from "../lib/search";
 import { toast } from "../design/primitives/Toast";
 import { setQuickMotion } from "../design/springs";
 import { setSoundLevel, type SoundLevel } from "../lib/sound";
@@ -42,7 +49,8 @@ export const GLYPH_SIZE_DEFAULT = 16;
 
 let initStarted = false;
 
-export type ViewMode = "grid" | "list" | "waterfall" | "cards";
+export type ViewMode = "grid" | "tiles" | "list" | "waterfall" | "cards";
+export type OnlineViewMode = "rows" | "grid" | "list";
 export type OnlineSource = "google" | "nerd";
 export type MotionPref = "system" | "reduced";
 export type TransparencyPref = "full" | "reduced";
@@ -52,18 +60,28 @@ export type SourceFilter = "all" | "system" | "user";
 
 export type Nav =
   | { kind: "library" }
+  | { kind: "search" }
   | { kind: "trash" }
   | { kind: "about" }
   | { kind: "tag"; tag: string }
   | { kind: "collection"; name: string }
   | { kind: "favorites" }
+  | { kind: "activatedAll" }
   | { kind: "activated" }
   | { kind: "activatedSession" }
-  | { kind: "deactivated" }
-  | { kind: "system" }
+  | { kind: "recentlyUsed" }
+  | { kind: "parked" }
   | { kind: "lastImported" }
   | { kind: "folder"; path: string }
   | { kind: "online" };
+
+export function navKey(n: Nav): string {
+  if (n.kind === "tag") return `tag:${n.tag}`;
+  if (n.kind === "collection") return `col:${n.name}`;
+  if (n.kind === "favorites") return "favorites";
+  if (n.kind === "folder") return `dir:${n.path}`;
+  return n.kind;
+}
 
 export interface Family {
   name: string;
@@ -93,7 +111,12 @@ interface FontStore {
   collections: Record<string, string[]>;
   favorites: string[];
   sessionActivated: string[];
+  recentUsed: Record<string, number>;
+  recentlyUsed: string[];
+  recentImports: Record<string, number>;
   lastImported: string[];
+  knownFontPaths: string[];
+  hasKnownBaseline: boolean;
   notes: Record<string, string>;
   covers: Record<string, string>;
   trash: TrashEntry[];
@@ -108,6 +131,7 @@ interface FontStore {
   comparePicking: boolean;
   settingsOpen: boolean;
   helpOpen: boolean;
+  aboutOpen: boolean;
   paletteOpen: boolean;
   settings: AppSettings;
   affinityConnection: AffinityConnection | null;
@@ -119,6 +143,7 @@ interface FontStore {
   onlineCategory: string | null;
   onlineLicense: string | null;
   onlineVariableOnly: boolean;
+  onlineDownloadDir: string | null;
   onlineDetail: OnlineFamilyDetail | null;
   onlineDetailLoading: boolean;
   onlinePreviewPath: string | null;
@@ -153,6 +178,7 @@ interface FontStore {
   sampleText: string;
   sizeIndex: number;
   viewMode: ViewMode;
+  onlineViewMode: OnlineViewMode;
   expandStyles: boolean;
   glyphSize: number;
   previewUppercase: boolean;
@@ -169,6 +195,7 @@ interface FontStore {
   charMatches: string[] | null;
   charSearching: boolean;
   collapsedSections: string[];
+  sidebarCollapsed: boolean;
   variableOnly: boolean;
   toggleableOnly: boolean;
   nav: Nav;
@@ -179,13 +206,13 @@ interface FontStore {
   duplicateReport: { names: string[]; at: number } | null;
 
   init: () => Promise<void>;
-  rescan: () => Promise<void>;
+  rescan: (opts?: { trackNew?: boolean }) => Promise<void>;
   setFamilyActive: (family: string, active: boolean) => Promise<void>;
   setStyleActive: (family: string, key: string, active: boolean) => Promise<void>;
   activateFamilySession: (family: string) => Promise<void>;
   setFontFileActive: (path: string, active: boolean) => Promise<void>;
   uninstallFontFile: (path: string) => Promise<void>;
-  installPaths: (paths: string[], mode: InstallMode) => Promise<void>;
+  installPaths: (paths: string[], mode: InstallMode, destDir?: string | null) => Promise<string[]>;
   uninstallFamily: (family: string) => Promise<void>;
   uninstallFamilies: (families: string[]) => Promise<void>;
   restoreTrash: (entryId: string) => Promise<void>;
@@ -204,6 +231,7 @@ interface FontStore {
   setFamilyNote: (family: string, note: string) => Promise<void>;
   setFamiliesActiveBulk: (families: string[], active: boolean) => Promise<void>;
   setFontPathsActive: (paths: string[], active: boolean) => Promise<void>;
+  recallDeactivated: () => Promise<number>;
   applyFamilyInApp: (family: string, app: AdobeApp) => Promise<void>;
   setPanelWidth: (w: number) => void;
   selectWith: (family: string, mode: "single" | "toggle" | "range", order: string[]) => void;
@@ -215,6 +243,7 @@ interface FontStore {
   togglePick: (family: string) => void;
   setSettingsOpen: (open: boolean) => void;
   setHelpOpen: (open: boolean) => void;
+  setAboutOpen: (open: boolean) => void;
   setPaletteOpen: (open: boolean) => void;
   updateSettings: (settings: AppSettings) => Promise<void>;
   refreshAffinityConnection: () => Promise<void>;
@@ -228,6 +257,7 @@ interface FontStore {
   closeOnlineFamily: () => void;
   installOnlineFamily: (id: string) => Promise<void>;
   setOnlineSource: (source: OnlineSource) => void;
+  setOnlineDownloadDir: (dir: string | null) => void;
   loadNerdCatalogue: (force: boolean) => Promise<void>;
   openNerdFamily: (id: string) => Promise<void>;
   closeNerdFamily: () => void;
@@ -244,6 +274,7 @@ interface FontStore {
   setSourceFilter: (v: SourceFilter) => void;
   setCharFilter: (ch: string) => void;
   toggleSection: (id: string) => void;
+  setSidebarCollapsed: (collapsed: boolean) => void;
   setSoundPref: (pref: SoundLevel) => void;
   setThemePref: (pref: ThemePref) => void;
   setLocalePref: (pref: LocalePref) => void;
@@ -257,6 +288,7 @@ interface FontStore {
   setSampleText: (t: string) => void;
   setSizeIndex: (i: number) => void;
   setViewMode: (m: ViewMode) => void;
+  setOnlineViewMode: (m: OnlineViewMode) => void;
   setExpandStyles: (on: boolean) => void;
   setGlyphSize: (px: number) => void;
   setPreviewUppercase: (on: boolean) => void;
@@ -304,6 +336,7 @@ function persistPrefs(get: () => FontStore) {
       sampleText: s.sampleText,
       sizeIndex: s.sizeIndex,
       viewMode: s.viewMode,
+      onlineViewMode: s.onlineViewMode,
       expandStyles: s.expandStyles,
       glyphSize: s.glyphSize,
       previewUppercase: s.previewUppercase,
@@ -315,13 +348,30 @@ function persistPrefs(get: () => FontStore) {
       startMinimized: s.startMinimized,
       uiScale: s.uiScale === "auto" ? null : s.uiScale,
       collapsedSections: s.collapsedSections,
+      sidebarCollapsed: s.sidebarCollapsed,
+      onlineDownloadDir: s.onlineDownloadDir,
       soundPref: s.soundPref,
       themePref: s.themePref,
       localePref: s.localePref,
       onboarded: s.onboarded,
+      recentUsed: s.recentUsed,
+      recentImports: s.recentImports,
       lastImported: s.lastImported,
+      knownFontPaths: s.knownFontPaths,
     });
   }, 600);
+}
+
+function recordUsed(
+  get: () => FontStore,
+  set: (partial: Partial<FontStore>) => void,
+  families: readonly string[],
+) {
+  if (families.length === 0) return;
+  const now = Date.now();
+  const nextUsed = recordRecentImports(get().recentUsed, families, now);
+  set({ recentUsed: nextUsed, recentlyUsed: recentImportNames(nextUsed, now) });
+  persistPrefs(get);
 }
 
 export const useFontStore = create<FontStore>((set, get) => ({
@@ -332,7 +382,12 @@ export const useFontStore = create<FontStore>((set, get) => ({
   collections: {},
   favorites: [],
   sessionActivated: [],
+  recentUsed: {},
+  recentlyUsed: [],
+  recentImports: {},
   lastImported: [],
+  knownFontPaths: [],
+  hasKnownBaseline: false,
   notes: {},
   covers: {},
   trash: [],
@@ -343,8 +398,9 @@ export const useFontStore = create<FontStore>((set, get) => ({
   comparePicking: false,
   settingsOpen: false,
   helpOpen: false,
+  aboutOpen: false,
   paletteOpen: false,
-  settings: { extraDirs: [], watchEnabled: false, autoActivateImports: false, libraryDir: null, libraryDirEnabled: false, affinityEnabled: false, affinityDeactivateOnQuit: true, onlineFontsEnabled: false },
+  settings: { extraDirs: [], watchEnabled: false, autoActivateImports: false, libraryDir: null, libraryDirEnabled: false, affinityEnabled: false, affinityDeactivateOnQuit: true, onlineFontsEnabled: true },
   affinityConnection: null,
   onlineFamilies: null,
   onlineFetchedAt: null,
@@ -354,6 +410,7 @@ export const useFontStore = create<FontStore>((set, get) => ({
   onlineCategory: null,
   onlineLicense: null,
   onlineVariableOnly: false,
+  onlineDownloadDir: null,
   onlineDetail: null,
   onlineDetailLoading: false,
   onlinePreviewPath: null,
@@ -370,7 +427,7 @@ export const useFontStore = create<FontStore>((set, get) => ({
   adobeAvailable: false,
   motionPref: "system",
   soundPref: "off",
-  themePref: "dark",
+  themePref: "light",
   transparencyPref: "full",
   closeToTray: false,
   startMinimized: false,
@@ -381,9 +438,10 @@ export const useFontStore = create<FontStore>((set, get) => ({
   onboarded: false,
   tourStep: null,
 
-  sampleText: t("preview.defaultSample"),
+  sampleText: "",
   sizeIndex: DEFAULT_SIZE_INDEX,
   viewMode: "grid",
+  onlineViewMode: "grid",
   expandStyles: false,
   glyphSize: GLYPH_SIZE_DEFAULT,
   previewUppercase: false,
@@ -399,6 +457,7 @@ export const useFontStore = create<FontStore>((set, get) => ({
   charSearching: false,
   variableOnly: false,
   collapsedSections: [],
+  sidebarCollapsed: false,
   toggleableOnly: false,
   nav: { kind: "library" },
   selectedFamily: null,
@@ -414,12 +473,20 @@ export const useFontStore = create<FontStore>((set, get) => ({
     try {
       const prefs = (await ipc.getPrefs()) ?? {};
       set({
-        sampleText: typeof prefs.sampleText === "string" ? prefs.sampleText : get().sampleText,
+        sampleText:
+          typeof prefs.sampleText === "string" && prefs.sampleText !== t("preview.defaultSample")
+            ? prefs.sampleText
+            : get().sampleText,
         sizeIndex: typeof prefs.sizeIndex === "number" ? prefs.sizeIndex : get().sizeIndex,
-        viewMode: (["grid", "list", "waterfall", "cards"] as const).includes(
+        viewMode: (["grid", "tiles", "list", "waterfall", "cards"] as const).includes(
           prefs.viewMode as ViewMode,
         )
           ? (prefs.viewMode as ViewMode)
+          : "grid",
+        onlineViewMode: (["rows", "grid", "list"] as const).includes(
+          prefs.onlineViewMode as OnlineViewMode,
+        )
+          ? (prefs.onlineViewMode as OnlineViewMode)
           : "grid",
         expandStyles: prefs.expandStyles === true,
         glyphSize:
@@ -442,17 +509,45 @@ export const useFontStore = create<FontStore>((set, get) => ({
         collapsedSections: Array.isArray(prefs.collapsedSections)
           ? (prefs.collapsedSections as unknown[]).filter((n): n is string => typeof n === "string")
           : [],
+        sidebarCollapsed: prefs.sidebarCollapsed === true,
+        onlineDownloadDir:
+          typeof prefs.onlineDownloadDir === "string" && prefs.onlineDownloadDir.trim().length > 0
+            ? prefs.onlineDownloadDir
+            : null,
         soundPref: (["off", "subtle", "on"] as const).includes(prefs.soundPref as SoundLevel)
           ? (prefs.soundPref as SoundLevel)
           : "off",
         themePref: (["dark", "light", "system"] as const).includes(prefs.themePref as ThemePref)
           ? (prefs.themePref as ThemePref)
-          : "dark",
+          : "light",
         onboarded: prefs.onboarded === true,
         localePref: isLocalePref(prefs.localePref) ? prefs.localePref : get().localePref,
-        lastImported: Array.isArray(prefs.lastImported)
-          ? (prefs.lastImported as unknown[]).filter((n): n is string => typeof n === "string")
-          : [],
+        ...(() => {
+          const now = Date.now();
+          let recentImports: Record<string, number> = {};
+          if (prefs.recentImports && typeof prefs.recentImports === "object" && !Array.isArray(prefs.recentImports)) {
+            recentImports = pruneRecentImports(prefs.recentImports as Record<string, number>, undefined, now);
+          } else if (Array.isArray(prefs.lastImported)) {
+            const legacy = (prefs.lastImported as unknown[]).filter((n): n is string => typeof n === "string");
+            recentImports = recordRecentImports({}, legacy, now);
+          }
+          const hasKnownBaseline = Array.isArray(prefs.knownFontPaths);
+          const knownFontPaths = hasKnownBaseline
+            ? (prefs.knownFontPaths as unknown[]).filter((p): p is string => typeof p === "string")
+            : [];
+          const recentUsed =
+            prefs.recentUsed && typeof prefs.recentUsed === "object" && !Array.isArray(prefs.recentUsed)
+              ? pruneRecentImports(prefs.recentUsed as Record<string, number>, undefined, now)
+              : {};
+          return {
+            recentUsed,
+            recentlyUsed: recentImportNames(recentUsed, now),
+            recentImports,
+            lastImported: recentImportNames(recentImports, now),
+            knownFontPaths,
+            hasKnownBaseline,
+          };
+        })(),
       });
       setSoundLevel(get().soundPref);
       hydrateLocalePref(get().localePref);
@@ -532,10 +627,10 @@ export const useFontStore = create<FontStore>((set, get) => ({
     await get().rescan();
   },
 
-  rescan: async () => {
+  rescan: async (opts) => {
     set({ phase: "scanning" });
     try {
-      const [fonts, tags, collections, favorites, notes, covers, trash] = await Promise.all([
+      const [fonts, tags, collections, favorites, notes, covers, trash, sessionFamilies] = await Promise.all([
         ipc.scanFonts(),
         ipc.getTags(),
         ipc.getCollections(),
@@ -543,15 +638,87 @@ export const useFontStore = create<FontStore>((set, get) => ({
         ipc.getNotes(),
         ipc.getCovers(),
         ipc.listTrash(),
+        ipc.getSessionActivated().catch(() => get().sessionActivated),
       ]);
-      set({ fonts, tags, collections, favorites, notes, covers, trash, phase: "ready" });
+      let nextCollections = collections;
+      let nextTags = tags;
+      const legacyTagEntries = Object.entries(tags).filter(([, list]) => list.length > 0);
+      if (legacyTagEntries.length > 0) {
+        const mergedCols: Record<string, string[]> = { ...collections };
+        const touchedCols = new Set<string>();
+        for (const [fam, list] of legacyTagEntries) {
+          for (const raw of list) {
+            const colName = raw.trim();
+            if (!colName) continue;
+            const cur = mergedCols[colName] ?? [];
+            if (!cur.includes(fam)) {
+              mergedCols[colName] = [...cur, fam];
+              touchedCols.add(colName);
+            }
+          }
+        }
+        nextCollections = mergedCols;
+        nextTags = {};
+        await Promise.all([
+          ...[...touchedCols].map((name) => ipc.setCollection(name, mergedCols[name]).catch(() => {})),
+          ...legacyTagEntries.map(([fam]) => ipc.setTags(fam, []).catch(() => {})),
+        ]);
+      }
+      const now = Date.now();
       const names = new Set(fonts.map((f) => f.family));
-      const keptImported = get().lastImported.filter((n) => names.has(n));
-      if (get().charFilter) set({ charMatches: null, charSearching: false });
-      if (keptImported.length !== get().lastImported.length) set({ lastImported: keptImported });
+      const nextPaths = [...new Set(fonts.map((f) => f.path))];
+      let nextRecent = get().recentImports;
+      let prefsDirty = false;
+      if (opts?.trackNew !== false && get().hasKnownBaseline) {
+        const newlyAdded = detectNewFamilies(new Set(get().knownFontPaths), fonts);
+        if (newlyAdded.length > 0) {
+          nextRecent = recordRecentImports(nextRecent, newlyAdded, now);
+          prefsDirty = true;
+        }
+      } else if (!get().hasKnownBaseline) {
+        prefsDirty = true;
+      }
+      const prunedRecent = pruneRecentImports(nextRecent, names, now);
+      if (Object.keys(prunedRecent).length !== Object.keys(get().recentImports).length) {
+        prefsDirty = true;
+      }
+      const prunedUsed = pruneRecentImports(get().recentUsed, names, now);
+      if (Object.keys(prunedUsed).length !== Object.keys(get().recentUsed).length) {
+        prefsDirty = true;
+      }
+      if (
+        nextPaths.length !== get().knownFontPaths.length ||
+        nextPaths.some((p, idx) => p !== get().knownFontPaths[idx])
+      ) {
+        prefsDirty = true;
+      }
+
       const alive = new Set(fonts.filter((f) => f.active).map((f) => f.family));
-      const kept = get().sessionActivated.filter((n) => alive.has(n));
-      if (kept.length !== get().sessionActivated.length) set({ sessionActivated: kept });
+      const keptSession = sessionFamilies.filter((n) => alive.has(n));
+      const droppedSession = sessionFamilies.filter((n) => !names.has(n));
+      if (droppedSession.length > 0) {
+        void ipc.removeSessionFamilies(droppedSession, []);
+      }
+
+      set({
+        fonts,
+        tags: nextTags,
+        collections: nextCollections,
+        favorites,
+        notes,
+        covers,
+        trash,
+        phase: "ready",
+        recentUsed: prunedUsed,
+        recentlyUsed: recentImportNames(prunedUsed, now),
+        recentImports: prunedRecent,
+        lastImported: recentImportNames(prunedRecent, now),
+        knownFontPaths: nextPaths,
+        hasKnownBaseline: true,
+        sessionActivated: keptSession,
+      });
+      if (get().charFilter) set({ charMatches: null, charSearching: false });
+      if (prefsDirty) persistPrefs(get);
     } catch (e) {
       set({ phase: "error" });
       toast.error(t("toast.couldntScan"), String(e));
@@ -569,6 +736,11 @@ export const useFontStore = create<FontStore>((set, get) => ({
     set({ fonts: prev.map((f) => (touched.has(f.path) ? { ...f, active } : f)) });
     try {
       await ipc.setFontsActive(paths, active);
+      recordUsed(
+        get,
+        set,
+        [...new Set(get().fonts.filter((f) => touched.has(f.path)).map((f) => f.family))],
+      );
     } catch (e) {
       toast.error(t(active ? "toast.couldntActivate" : "toast.couldntDeactivate"), String(e));
       await get().rescan();
@@ -581,6 +753,7 @@ export const useFontStore = create<FontStore>((set, get) => ({
     if (paths.length === 0) return;
 
     const prevSession = get().sessionActivated;
+    const removingSession = prevSession.includes(family);
     set({
       fonts: get().fonts.map((f) =>
         f.family === family && f.deactivatable ? { ...f, active } : f,
@@ -589,6 +762,10 @@ export const useFontStore = create<FontStore>((set, get) => ({
     });
     try {
       await ipc.setFontsActive(paths, active);
+      recordUsed(get, set, [family]);
+      if (removingSession) {
+        void ipc.removeSessionFamilies([family], paths);
+      }
     } catch (e) {
       set({ sessionActivated: prevSession });
       toast.error(t(active ? "toast.couldntActivate" : "toast.couldntDeactivate"), String(e));
@@ -606,8 +783,9 @@ export const useFontStore = create<FontStore>((set, get) => ({
       ),
     });
     try {
-      await ipc.setFontsActiveSession(paths);
+      await ipc.setFontsActiveSession(family, paths);
       set({ sessionActivated: [...new Set([...get().sessionActivated, family])] });
+      recordUsed(get, set, [family]);
       toast.success(
         t("toast.activeUntilClose", { family }),
         t("toast.activeUntilCloseSub"),
@@ -636,6 +814,7 @@ export const useFontStore = create<FontStore>((set, get) => ({
     });
     try {
       await ipc.setFontsActive([path], active);
+      recordUsed(get, set, [...new Set(targets.map((f) => f.family))]);
     } catch (e) {
       set({ fonts: prevFonts });
       toast.error(t(active ? "toast.couldntActivate" : "toast.couldntDeactivate"), String(e));
@@ -654,15 +833,31 @@ export const useFontStore = create<FontStore>((set, get) => ({
       const entry = await ipc.uninstallFont(path, family);
       const remaining = get().fonts.filter((f) => f.path !== path);
       const familyAlive = remaining.some((f) => f.family === family);
+      const nextRecent = !familyAlive
+        ? pruneRecentImports(get().recentImports, new Set(remaining.map((f) => f.family)))
+        : get().recentImports;
+      const nextUsed = !familyAlive
+        ? pruneRecentImports(get().recentUsed, new Set(remaining.map((f) => f.family)))
+        : get().recentUsed;
+      const nextPaths = get().knownFontPaths.filter((p) => p !== path);
       set({
         fonts: remaining,
         trash: await ipc.listTrash(),
         selectedFamily: !familyAlive && get().selectedFamily === family ? null : get().selectedFamily,
         selection: !familyAlive ? get().selection.filter((f) => f !== family) : get().selection,
-        lastImported: !familyAlive
-          ? get().lastImported.filter((f) => f !== family)
-          : get().lastImported,
+        recentUsed: nextUsed,
+        recentlyUsed: recentImportNames(nextUsed),
+        recentImports: nextRecent,
+        lastImported: recentImportNames(nextRecent),
+        knownFontPaths: nextPaths,
+        sessionActivated: !familyAlive
+          ? get().sessionActivated.filter((f) => f !== family)
+          : get().sessionActivated,
       });
+      if (!familyAlive && get().sessionActivated.includes(family)) {
+        void ipc.removeSessionFamilies([family], [path]);
+      }
+      persistPrefs(get);
 
       if (!familyAlive) {
         const { tags, favorites, collections } = get();
@@ -683,7 +878,7 @@ export const useFontStore = create<FontStore>((set, get) => ({
             try {
               await ipc.restoreFromTrash(entry.id);
               set({ trash: await ipc.listTrash() });
-              await get().rescan();
+              await get().rescan({ trackNew: false });
               toast.success(t("toast.restoredFamily", { family }), undefined, "restore");
             } catch (e) {
               toast.error(t("toast.couldntRestore"), String(e));
@@ -696,21 +891,31 @@ export const useFontStore = create<FontStore>((set, get) => ({
     }
   },
 
-  installPaths: async (paths, mode) => {
+  installPaths: async (paths, mode, destDir) => {
     try {
       const dupKeyOf = (f: { postscriptName: string | null; family: string; style: string }) =>
         f.postscriptName ?? `${f.family} ${f.style}`;
       const existing = get().fonts.map(dupKeyOf);
-      const result = await ipc.installFonts(paths, existing, mode);
+      const result = await ipc.installFonts(paths, existing, mode, destDir);
+      let installedFamilies: string[] = [];
       if (result.installed.length > 0) {
-        const families = [...new Set(result.installed.map((f) => f.family))];
-        set({ fonts: [...get().fonts, ...result.installed], lastImported: families });
+        installedFamilies = [...new Set(result.installed.map((f) => f.family))];
+        const now = Date.now();
+        const nextRecent = recordRecentImports(get().recentImports, installedFamilies, now);
+        const nextPaths = [...new Set([...get().knownFontPaths, ...result.installed.map((f) => f.path)])];
+        set({
+          fonts: [...get().fonts, ...result.installed],
+          recentImports: nextRecent,
+          lastImported: recentImportNames(nextRecent, now),
+          knownFontPaths: nextPaths,
+          hasKnownBaseline: true,
+        });
         persistPrefs(get);
         const folders = new Map(result.folders.map((g) => [g.name, g.families]));
         toast.success(
-          families.length === 1
-            ? t("toast.installedOne", { name: families[0] })
-            : t("toast.installedMany", { count: families.length }),
+          installedFamilies.length === 1
+            ? t("toast.installedOne", { name: installedFamilies[0] })
+            : t("toast.installedMany", { count: installedFamilies.length }),
           folders.size > 0 ? shortList([...folders.keys()]) : undefined,
           "install",
           folders.size > 0
@@ -744,8 +949,10 @@ export const useFontStore = create<FontStore>((set, get) => ({
           duplicateReport: { names: [...result.duplicates], at: Date.now() },
         });
       }
+      return installedFamilies;
     } catch (e) {
       toast.error(t("toast.installFailed"), String(e));
+      return [];
     }
   },
 
@@ -795,13 +1002,26 @@ export const useFontStore = create<FontStore>((set, get) => ({
       trash = await ipc.listTrash();
     } catch {}
     const selectedFamily = get().selectedFamily;
+    const nextRecent = pruneRecentImports(get().recentImports, alive);
+    const nextUsed = pruneRecentImports(get().recentUsed, alive);
+    const prevSession = get().sessionActivated;
+    const removedSession = prevSession.filter((f) => goneSet.has(f));
     set({
       fonts: nextFonts,
       trash,
       selectedFamily: selectedFamily && goneSet.has(selectedFamily) ? null : selectedFamily,
       selection: get().selection.filter((f) => !goneSet.has(f)),
-      lastImported: get().lastImported.filter((f) => !goneSet.has(f)),
+      recentUsed: nextUsed,
+      recentlyUsed: recentImportNames(nextUsed),
+      recentImports: nextRecent,
+      lastImported: recentImportNames(nextRecent),
+      knownFontPaths: get().knownFontPaths.filter((p) => !gonePaths.has(p)),
+      sessionActivated: prevSession.filter((f) => !goneSet.has(f)),
     });
+    if (removedSession.length > 0 || gonePaths.size > 0) {
+      void ipc.removeSessionFamilies(removedSession, [...gonePaths]);
+    }
+    persistPrefs(get);
 
     for (const family of gone) {
       if (get().tags[family]) void get().setFamilyTags(family, []);
@@ -831,7 +1051,7 @@ export const useFontStore = create<FontStore>((set, get) => ({
             try {
               for (const id of entryIds) await ipc.restoreFromTrash(id);
               set({ trash: await ipc.listTrash() });
-              await get().rescan();
+              await get().rescan({ trackNew: false });
               toast.success(
                 single
                   ? t("toast.restoredFamily", { family: single })
@@ -852,7 +1072,7 @@ export const useFontStore = create<FontStore>((set, get) => ({
     try {
       await ipc.restoreFromTrash(entryId);
       set({ trash: await ipc.listTrash() });
-      await get().rescan();
+      await get().rescan({ trackNew: false });
       toast.success(t("toast.fontRestored"), undefined, "restore");
     } catch (e) {
       toast.error(t("toast.couldntRestore"), String(e));
@@ -1112,12 +1332,17 @@ export const useFontStore = create<FontStore>((set, get) => ({
     const touched = new Set(paths);
     const affected = new Set(targets.filter((f) => touched.has(f.path)).map((f) => f.family));
     const prevSession = get().sessionActivated;
+    const removedSession = prevSession.filter((n) => affected.has(n));
     set({
       fonts: get().fonts.map((f) => (touched.has(f.path) ? { ...f, active } : f)),
       sessionActivated: prevSession.filter((n) => !affected.has(n)),
     });
     try {
       await ipc.setFontsActive(paths, active);
+      recordUsed(get, set, [...affected]);
+      if (removedSession.length > 0 || paths.length > 0) {
+        void ipc.removeSessionFamilies(removedSession, paths);
+      }
       toast.success(
         t(active ? "toast.activatedCount" : "toast.deactivatedCount", {
           count: affected.size,
@@ -1142,9 +1367,30 @@ export const useFontStore = create<FontStore>((set, get) => ({
     });
     try {
       await ipc.setFontsActive(paths, active);
+      recordUsed(
+        get,
+        set,
+        [...new Set(get().fonts.filter((f) => touched.has(f.path)).map((f) => f.family))],
+      );
     } catch (e) {
       toast.error(t("toast.bulkUpdateFailed"), String(e));
       await get().rescan();
+    }
+  },
+
+  recallDeactivated: async () => {
+    try {
+      const count = await ipc.recallDeactivated();
+      await get().rescan({ trackNew: false });
+      if (count > 0) {
+        toast.success(t("toast.recalledFonts", { count }), undefined, "restore");
+      } else {
+        toast.success(t("toast.noDeactivatedToRecall"));
+      }
+      return count;
+    } catch (e) {
+      toast.error(t("toast.recallFailed"), String(e));
+      return 0;
     }
   },
 
@@ -1266,6 +1512,7 @@ export const useFontStore = create<FontStore>((set, get) => ({
     })),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   setHelpOpen: (helpOpen) => set({ helpOpen }),
+  setAboutOpen: (aboutOpen) => set({ aboutOpen }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
 
   updateSettings: async (settings) => {
@@ -1368,10 +1615,19 @@ export const useFontStore = create<FontStore>((set, get) => ({
     set({ onlineDownloading: id, onlineProgress: null });
     try {
       const res = await ipc.onlineDownload(id);
-      await get().installPaths(res.paths, "move");
-      const existing = get().tags[res.family] ?? [];
-      if (!existing.includes("Online")) {
-        await get().setFamilyTags(res.family, [...existing, "Online"]);
+      const rawDest = get().onlineDownloadDir;
+      const destDir = rawDest && get().settings.extraDirs.includes(rawDest) ? rawDest : null;
+      const installed = await get().installPaths(res.paths, "move", destDir);
+      const targetFamilies = installed.length > 0 ? installed : [res.family];
+      const now = Date.now();
+      const nextRecent = recordRecentImports(get().recentImports, targetFamilies, now);
+      set({ recentImports: nextRecent, lastImported: recentImportNames(nextRecent, now) });
+      persistPrefs(get);
+      const prevGoogle = get().collections.Google ?? [];
+      const nextGoogle = [...new Set([...prevGoogle, ...targetFamilies])];
+      if (!get().collections.Google || nextGoogle.length !== prevGoogle.length) {
+        set({ collections: { ...get().collections, Google: nextGoogle } });
+        await ipc.setCollection("Google", nextGoogle);
       }
       await ipc.onlineClearStaging(id);
       set({ onlineDetail: null, onlinePreviewPath: null });
@@ -1383,6 +1639,10 @@ export const useFontStore = create<FontStore>((set, get) => ({
   },
 
   setOnlineSource: (onlineSource) => set({ onlineSource }),
+  setOnlineDownloadDir: (onlineDownloadDir) => {
+    set({ onlineDownloadDir });
+    persistPrefs(get);
+  },
 
   loadNerdCatalogue: async (force) => {
     if (!get().settings.onlineFontsEnabled) return;
@@ -1421,10 +1681,24 @@ export const useFontStore = create<FontStore>((set, get) => ({
     set({ onlineDownloading: `nerd:${id}`, onlineProgress: null });
     try {
       const res = await ipc.nerdDownload(id, variants);
-      await get().installPaths(res.paths, "move");
-      for (const family of res.families) {
-        const existing = get().tags[family] ?? [];
-        if (!existing.includes("Online")) await get().setFamilyTags(family, [...existing, "Online"]);
+      const rawDest = get().onlineDownloadDir;
+      const destDir = rawDest && get().settings.extraDirs.includes(rawDest) ? rawDest : null;
+      const installed = await get().installPaths(res.paths, "move", destDir);
+      const targetFamilies =
+        installed.length > 0
+          ? installed
+          : res.families.length > 0
+            ? res.families
+            : [res.family];
+      const now = Date.now();
+      const nextRecent = recordRecentImports(get().recentImports, targetFamilies, now);
+      set({ recentImports: nextRecent, lastImported: recentImportNames(nextRecent, now) });
+      persistPrefs(get);
+      const prevNerd = get().collections.Nerd ?? [];
+      const nextNerd = [...new Set([...prevNerd, ...targetFamilies])];
+      if (!get().collections.Nerd || nextNerd.length !== prevNerd.length) {
+        set({ collections: { ...get().collections, Nerd: nextNerd } });
+        await ipc.setCollection("Nerd", nextNerd);
       }
       await ipc.nerdClearStaging(id);
       set({ nerdDetail: null, nerdPreviewPath: null });
@@ -1516,6 +1790,10 @@ export const useFontStore = create<FontStore>((set, get) => ({
     set({ viewMode });
     persistPrefs(get);
   },
+  setOnlineViewMode: (onlineViewMode) => {
+    set({ onlineViewMode });
+    persistPrefs(get);
+  },
 
   setExpandStyles: (expandStyles) => {
     set({ expandStyles });
@@ -1585,6 +1863,10 @@ export const useFontStore = create<FontStore>((set, get) => ({
     set({ collapsedSections: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] });
     persistPrefs(get);
   },
+  setSidebarCollapsed: (sidebarCollapsed) => {
+    set({ sidebarCollapsed });
+    persistPrefs(get);
+  },
   setTransparencyPref: (transparencyPref) => {
     set({ transparencyPref });
     applyTransparencyPref(transparencyPref);
@@ -1643,15 +1925,19 @@ export const useFontStore = create<FontStore>((set, get) => ({
         return;
       }
       let touched = 0;
-      const state = get();
       if (d.tags) {
         for (const [family, list] of Object.entries(d.tags)) {
           if (!Array.isArray(list)) continue;
-          const existing = state.tags[family] ?? [];
-          const merged = [...new Set([...existing, ...list.map(String)])];
-          if (merged.length === existing.length) continue;
-          await get().setFamilyTags(family, merged);
-          touched++;
+          for (const raw of list) {
+            const colName = String(raw).trim();
+            if (!colName) continue;
+            const existing = get().collections[colName] ?? [];
+            if (existing.includes(family)) continue;
+            const merged = [...existing, family];
+            set({ collections: { ...get().collections, [colName]: merged } });
+            await ipc.setCollection(colName, merged);
+            touched++;
+          }
         }
       }
       if (d.collections) {
@@ -1690,7 +1976,15 @@ export const useFontStore = create<FontStore>((set, get) => ({
       toast.error(t("toast.importFailed"), String(e));
     }
   },
-  setNav: (nav) => set({ nav, selectedFamily: null, selection: [] }),
+  setNav: (nav) => {
+    const changed = navKey(get().nav) !== navKey(nav);
+    set({
+      nav,
+      selectedFamily: null,
+      selection: [],
+      ...(changed ? { search: "" } : {}),
+    });
+  },
   select: (selectedFamily) =>
     set({ selectedFamily, selection: selectedFamily ? [selectedFamily] : [] }),
 }));
@@ -1758,7 +2052,9 @@ export function selectVisibleFamilies(s: {
   collections: Record<string, string[]>;
   favorites: string[];
   sessionActivated: string[];
+  recentlyUsed: string[];
   lastImported: string[];
+  extraDirs: string[];
   notes: Record<string, string>;
   search: string;
   classFilter: Classification[];
@@ -1774,90 +2070,7 @@ export function selectVisibleFamilies(s: {
   sort: SortMode;
 }): Family[] {
   const families = [...familiesFor(s.fonts, s.tags).values()];
-  const q = s.search.trim().toLowerCase();
-  let out = families;
-  if (s.classFilter.length > 0) {
-    out = out.filter((f) => s.classFilter.includes(f.classification));
-  }
-  if (s.scriptFilter.length > 0) {
-    out = out.filter((f) => s.scriptFilter.every((sc) => f.scripts.includes(sc)));
-  }
-  if (s.formatFilter.length > 0) {
-    out = out.filter((f) => f.formats.some((fmt) => s.formatFilter.includes(fmt as FontFormat)));
-  }
-  if (s.featureFilter.length > 0) {
-    out = out.filter((f) => s.featureFilter.every((tag) => f.features.includes(tag)));
-  }
-  if (s.sourceFilter === "system") {
-    out = out.filter((f) => f.faces.length > 0 && f.faces.every((fc) => fc.source === "system"));
-  }
-  if (s.sourceFilter === "user") {
-    out = out.filter((f) => f.faces.some((fc) => fc.source !== "system"));
-  }
-  if (s.charFilter) {
-    const hits = s.charMatches;
-    out = hits === null ? [] : out.filter((f) => hits.includes(f.name));
-  }
-  if (s.variableOnly) {
-    out = out.filter((f) => f.isVariable);
-  }
-  if (s.toggleableOnly) {
-    out = out.filter((f) => f.deactivatable);
-  }
-  if (s.nav.kind === "tag") {
-    const tag = s.nav.tag;
-    out = out.filter((f) => f.tags.includes(tag));
-  }
-  if (s.nav.kind === "collection") {
-    const members = s.collections[s.nav.name] ?? [];
-    out = out.filter((f) => members.includes(f.name));
-  }
-  if (s.nav.kind === "favorites") {
-    out = out.filter((f) => s.favorites.includes(f.name));
-  }
-  if (s.nav.kind === "lastImported") {
-    out = out.filter((f) => s.lastImported.includes(f.name));
-  }
-  if (s.nav.kind === "activated") {
-    out = out.filter((f) => (f.active || f.partial) && !s.sessionActivated.includes(f.name));
-  }
-  if (s.nav.kind === "activatedSession") {
-    out = out.filter((f) => s.sessionActivated.includes(f.name));
-  }
-  if (s.nav.kind === "deactivated") {
-    out = out.filter((f) => !f.active && !f.webOnly);
-  }
-  if (s.nav.kind === "folder") {
-    const dir = s.nav.path;
-    out = out.filter((f) => f.faces.some((face) => inFolder(face.path, dir)));
-  }
-  if (s.nav.kind === "system") {
-    out = out.filter((f) => f.faces.length > 0 && f.faces.every((face) => face.source === "system"));
-  }
-  if (q) {
-    out = out.filter(
-      (f) =>
-        f.name.toLowerCase().includes(q) ||
-        f.tags.some((t) => t.toLowerCase().includes(q)) ||
-        f.formats.some((fmt) => fmt.includes(q)) ||
-        (f.foundry?.toLowerCase().includes(q) ?? false) ||
-        (s.notes[f.name]?.toLowerCase().includes(q) ?? false),
-    );
-  }
-  switch (s.sort) {
-    case "styles":
-      out.sort((a, b) => b.styleCount - a.styleCount || a.name.localeCompare(b.name));
-      break;
-    case "size":
-      out.sort((a, b) => b.totalSize - a.totalSize || a.name.localeCompare(b.name));
-      break;
-    case "glyphs":
-      out.sort((a, b) => b.glyphCount - a.glyphCount || a.name.localeCompare(b.name));
-      break;
-    default:
-      out.sort((a, b) => a.name.localeCompare(b.name));
-  }
-  return out;
+  return filterAndSortFamilies(families, s);
 }
 
 export function allTags(tags: Record<string, string[]>): Map<string, number> {

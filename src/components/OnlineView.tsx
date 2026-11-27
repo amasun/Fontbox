@@ -1,8 +1,9 @@
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { AnimatePresence, motion } from "motion/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Download, ExternalLink, Globe, RefreshCw, Search, Settings2, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { spring, springSnappy, staggerDelay } from "../design/springs";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { spring, springSnappy } from "../design/springs";
 import { PillToggle } from "../design/primitives/PillToggle";
 import { SIZES, useFontStore } from "../state/fontStore";
 import { useT, type TKey } from "../lib/i18n";
@@ -12,6 +13,7 @@ import type { OnlineFamily } from "../lib/ipc";
 import { NerdBrowser } from "./NerdBrowser";
 import { ago } from "../lib/ago";
 import { previewText } from "../lib/familyState";
+import { folderLabel } from "../lib/folders";
 
 const CATEGORIES = ["sans-serif", "serif", "display", "handwriting", "monospace", "icons"] as const;
 const LICENSES = ["OFL-1.1", "Apache-2.0", "UFL-1.0"] as const;
@@ -31,7 +33,6 @@ export function OnlineView() {
   const t = useT();
   const enabled = useFontStore((s) => s.settings.onlineFontsEnabled);
   const source = useFontStore((s) => s.onlineSource);
-  const setSource = useFontStore((s) => s.setOnlineSource);
   const setSettingsOpen = useFontStore((s) => s.setSettingsOpen);
 
   if (!enabled) {
@@ -49,19 +50,6 @@ export function OnlineView() {
 
   return (
     <div className="online-shell">
-      <div className="online-sources" role="tablist" aria-label={t("online.sources")}>
-        {(["google", "nerd"] as const).map((src) => (
-          <button
-            key={src}
-            role="tab"
-            aria-selected={source === src}
-            className={`online-chip${source === src ? " online-chip-on" : ""}`}
-            onClick={() => setSource(src)}
-          >
-            {t(src === "google" ? "online.source.google" : "online.source.nerd")}
-          </button>
-        ))}
-      </div>
       {source === "nerd" ? <NerdBrowser /> : <GoogleBrowser />}
     </div>
   );
@@ -86,6 +74,10 @@ function GoogleBrowser() {
   const sampleText = useFontStore((s) => s.sampleText);
   const previewUppercase = useFontStore((s) => s.previewUppercase);
   const sizeIndex = useFontStore((s) => s.sizeIndex);
+  const onlineViewMode = useFontStore((s) => s.onlineViewMode);
+  const extraDirs = useFontStore((s) => s.settings.extraDirs);
+  const onlineDownloadDir = useFontStore((s) => s.onlineDownloadDir);
+  const setOnlineDownloadDir = useFontStore((s) => s.setOnlineDownloadDir);
   const previewFamily = usePathFontCss(detail ? detail.id : null, previewPath);
   const installedFamilies = useFontStore((s) => s.fonts);
 
@@ -117,6 +109,25 @@ function GoogleBrowser() {
     [installedFamilies],
   );
 
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [cols, setCols] = useState(3);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const updateCols = () => {
+      const next = Math.max(1, Math.floor((el.clientWidth + 12) / (220 + 12)));
+      setCols((prev) => (prev === next ? prev : next));
+    };
+    updateCols();
+    const ro = new ResizeObserver(updateCols);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [families]);
+
+  const handleOpen = useCallback((id: string) => {
+    void openFamily(id);
+  }, [openFamily]);
+
   const visible = useMemo(() => {
     if (!families) return [];
     const q = query.toLowerCase();
@@ -128,6 +139,33 @@ function GoogleBrowser() {
       return true;
     });
   }, [families, query, category, license, variableOnly]);
+
+  const effectiveCols = onlineViewMode === "grid" ? cols : 1;
+  const previewSize =
+    onlineViewMode === "rows"
+      ? SIZES[sizeIndex]
+      : onlineViewMode === "list"
+        ? 18
+        : Math.min(SIZES[sizeIndex], 32);
+  const rowGap = onlineViewMode === "list" ? 0 : 12;
+  const rowHeight =
+    onlineViewMode === "list"
+      ? 42
+      : onlineViewMode === "rows"
+        ? Math.round(previewSize * 1.3) + 84
+        : Math.round(previewSize * 1.35) + 108;
+  const rowCount = Math.ceil(visible.length / effectiveCols);
+
+  const virtualizer = useVirtualizer({
+    count: rowCount,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => rowHeight,
+    overscan: 3,
+  });
+
+  useEffect(() => {
+    virtualizer.measure();
+  }, [rowHeight, effectiveCols, onlineViewMode, virtualizer]);
 
   if (error && !families) {
     return (
@@ -182,6 +220,7 @@ function GoogleBrowser() {
             </button>
           ))}
         </div>
+        <span className="online-bar-sep" aria-hidden="true" />
         <div className="online-chips" role="group" aria-label={t("online.licences")}>
           {LICENSES.map((l) => (
             <button
@@ -194,19 +233,15 @@ function GoogleBrowser() {
             </button>
           ))}
         </div>
+        <span className="online-bar-sep" aria-hidden="true" />
         <label className="online-variable">
           <PillToggle on={variableOnly} onChange={setVariableOnly} label={t("online.variableOnly")} />
           <span>{t("online.variableOnly")}</span>
         </label>
-      </div>
-
-      <div className="online-meta">
-        <span className="tabular">{t("online.showing", { shown: visible.length, total: families?.length ?? 0 })}</span>
-        {fetchedAt && <span>· {ago(fetchedAt, t)}</span>}
-        <button className="online-refresh" onClick={() => void load(true)} disabled={loading} aria-label={t("online.refresh")}>
-          <RefreshCw size={13} strokeWidth={1.5} className={loading ? "spin" : undefined} /> {t("online.refresh")}
-        </button>
-        <span className="online-hosts detail-mono">{t("online.hostsLine")}</span>
+        <div className="online-meta-inline" title={t("online.hostsLine")}>
+          <span className="tabular">{t("online.showing", { shown: visible.length, total: families?.length ?? 0 })}</span>
+          {fetchedAt && <span>· {ago(fetchedAt, t)}</span>}
+        </div>
       </div>
 
       {visible.length === 0 ? (
@@ -214,23 +249,83 @@ function GoogleBrowser() {
           <h2>{t("online.noMatchTitle")}</h2>
           <p>{t("online.noMatchBody")}</p>
         </div>
-      ) : (
-        <div className="online-grid">
-          {visible.slice(0, 400).map((f, i) => (
-            <OnlineCard
-              key={f.id}
-              f={f}
-              index={i}
-              installed={installedNames.has(f.family.toLowerCase())}
-              text={previewText(sampleText, f.family, previewUppercase)}
-              size={Math.min(SIZES[sizeIndex], 32)}
-              onOpen={() => void openFamily(f.id)}
-            />
-          ))}
+      ) : onlineViewMode === "list" ? (
+        <div className="online-list-wrap">
+          <div className="online-list-header">
+            <span>{t("list.family")}</span>
+            <span>{t("online.colCategory")}</span>
+            <span>{t("list.styles")}</span>
+            <span>{t("online.colLicense")}</span>
+            <span>{t("list.active")}</span>
+          </div>
+          <div ref={scrollRef} className="online-virtual-scroll">
+            <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+              {virtualizer.getVirtualItems().map((row) => {
+                const f = visible[row.index];
+                if (!f) return null;
+                const installed = installedNames.has(f.family.toLowerCase());
+                return (
+                  <button
+                    key={row.key}
+                    className="online-list-row"
+                    style={{
+                      position: "absolute",
+                      top: 0,
+                      left: 0,
+                      width: "100%",
+                      height: rowHeight,
+                      transform: `translateY(${row.start}px)`,
+                    }}
+                    onClick={() => handleOpen(f.id)}
+                  >
+                    <span className="online-list-name">
+                      <span className="card-name">{f.family}</span>
+                      {f.variable && <span className="badge badge-variable">VAR</span>}
+                    </span>
+                    <span className="online-list-cell">{t(catKey(f.category))}</span>
+                    <span className="online-list-cell tabular">{f.weights.length * f.styles.length}</span>
+                    <span className="online-list-cell">{licenseShort(f.license)}</span>
+                    <span className="online-list-status">
+                      {installed && <span className="badge online-badge-have">{t("online.inLibrary")}</span>}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
-      )}
-      {visible.length > 400 && (
-        <p className="online-more">{t("online.narrowDown", { count: visible.length - 400 })}</p>
+      ) : (
+        <div ref={scrollRef} className="online-virtual-scroll">
+          <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+            {virtualizer.getVirtualItems().map((row) => (
+              <div
+                key={row.key}
+                className="online-virtual-row"
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  width: "100%",
+                  height: rowHeight - rowGap,
+                  transform: `translateY(${row.start}px)`,
+                  gridTemplateColumns: `repeat(${effectiveCols}, minmax(0, 1fr))`,
+                }}
+              >
+                {visible.slice(row.index * effectiveCols, row.index * effectiveCols + effectiveCols).map((f) => (
+                  <OnlineCard
+                    key={f.id}
+                    f={f}
+                    installed={installedNames.has(f.family.toLowerCase())}
+                    text={previewText(sampleText, f.family, previewUppercase)}
+                    size={previewSize}
+                    wide={onlineViewMode === "rows"}
+                    onOpen={handleOpen}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
       )}
 
       <AnimatePresence>
@@ -314,6 +409,23 @@ function GoogleBrowser() {
                     <span className="online-source detail-mono">
                       {t("online.sourceLine", { dir: detail.sourceDir, id: detail.id.replace(/-/g, "") })}
                     </span>
+                    {extraDirs.length > 0 && (
+                      <select
+                        className="online-dest-select"
+                        aria-label={t("online.destAria")}
+                        value={onlineDownloadDir && extraDirs.includes(onlineDownloadDir) ? onlineDownloadDir : ""}
+                        onChange={(e) => setOnlineDownloadDir(e.target.value || null)}
+                        disabled={!!downloading}
+                      >
+                        <option value="">{t("online.destSystem")}</option>
+                        {extraDirs.map((dir) => (
+                          <option key={dir} value={dir}>
+                            {t("online.destWatchedPrefix")}
+                            {folderLabel(dir)}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <button
                       className="online-download"
                       onClick={() => void install(detail.id)}
@@ -343,49 +455,53 @@ function GoogleBrowser() {
   );
 }
 
-function OnlineCard({
+const OnlineCard = memo(function OnlineCard({
   f,
-  index,
   installed,
   text,
   size,
+  wide,
   onOpen,
 }: {
   f: OnlineFamily;
-  index: number;
   installed: boolean;
   text: string;
   size: number;
-  onOpen: () => void;
+  wide: boolean;
+  onOpen: (id: string) => void;
 }) {
   const t = useT();
   const ref = useRef<HTMLElement>(null);
   const preview = useCardPreview(f.id, ref, f.subsets.includes("latin"));
   return (
-    <motion.article
+    <article
       ref={ref}
-      className="family-card online-card"
+      className={`family-card online-card${wide ? " online-card-wide" : ""}`}
       tabIndex={0}
       role="button"
       aria-label={f.family}
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ ...spring, delay: staggerDelay(Math.min(index, 24)) }}
-      onClick={onOpen}
+      onClick={() => onOpen(f.id)}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          onOpen();
+          onOpen(f.id);
         }
       }}
     >
       <div className="card-head">
         <span className="card-name">{f.family}</span>
-        <span className="card-spacer" />
         {f.variable && <span className="badge badge-variable">VAR</span>}
         {installed && <span className="badge online-badge-have">{t("online.inLibrary")}</span>}
+        <span className="card-spacer" />
+        {wide && (
+          <span className="online-card-head-meta">
+            <span>{t(catKey(f.category))}</span>
+            <span>· {t("online.styleCount", { count: f.weights.length * f.styles.length })}</span>
+            <span>· {licenseShort(f.license)}</span>
+          </span>
+        )}
       </div>
-      <div className="online-card-preview" style={{ fontSize: size, height: Math.round(size * 1.35) }} aria-hidden="true">
+      <div className="online-card-preview" style={{ fontSize: size, height: Math.round(size * (wide ? 1.3 : 1.35)) }} aria-hidden="true">
         {preview === "loaded" ? (
           <span className="online-card-text" style={{ fontFamily: `"${cardFontName(f.id)}"` }}>
             {text}
@@ -396,11 +512,13 @@ function OnlineCard({
           <span className="online-card-none">{t("online.openForPreview")}</span>
         )}
       </div>
-      <div className="online-card-meta">
-        <span>{t(catKey(f.category))}</span>
-        <span>· {t("online.styleCount", { count: f.weights.length * f.styles.length })}</span>
-        <span>· {licenseShort(f.license)}</span>
-      </div>
-    </motion.article>
+      {!wide && (
+        <div className="online-card-meta">
+          <span>{t(catKey(f.category))}</span>
+          <span>· {t("online.styleCount", { count: f.weights.length * f.styles.length })}</span>
+          <span>· {licenseShort(f.license)}</span>
+        </div>
+      )}
+    </article>
   );
-}
+});

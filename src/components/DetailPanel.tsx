@@ -1,9 +1,10 @@
 import { AnimatePresence, motion } from "motion/react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { AlertTriangle, Copy, Download, ExternalLink, FolderOpen, GripVertical, ImageOff, ImagePlus, Plus, RotateCcw, Scale, Star, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { AlertTriangle, Copy, Download, ExternalLink, FolderOpen, ImageOff, ImagePlus, Plus, RotateCcw, Scale, Star, Trash2, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { PillToggle } from "../design/primitives/PillToggle";
 import { panelExit, spring, springSoft } from "../design/springs";
+import { useFocusTrap } from "../lib/useFocusTrap";
 import { useFontCss, formatBytes, pathBasename } from "../lib/fontLoader";
 import { familiesFor, conflictsFor, activeConflictsFor, useFontStore, GLYPH_SIZE_DEFAULT, GLYPH_SIZE_MAX, GLYPH_SIZE_MIN } from "../state/fontStore";
 import { ipc, type FontFace, type VariationAxis } from "../lib/ipc";
@@ -16,7 +17,7 @@ import { exportFace, exportFamily } from "../lib/menus";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { classifyLicense } from "../lib/license";
 import { playStar, playTag } from "../lib/sound";
-import { t as translate, useT, type TKey } from "../lib/i18n";
+import { t as translate, useLocale, useT, type TKey } from "../lib/i18n";
 
 function copyName(text: string, what: string) {
   navigator.clipboard
@@ -49,6 +50,7 @@ function StyleRow({
   const face = group.lead;
   const { fontFamily } = useFontCss(face);
   const setStyleActive = useFontStore((s) => s.setStyleActive);
+  const isSession = useFontStore((s) => s.sessionActivated.includes(family));
   return (
     <motion.div
       role="button"
@@ -99,6 +101,7 @@ function StyleRow({
         <PillToggle
           on={group.active}
           mixed={group.partial}
+          variant={isSession ? "session" : "default"}
           onChange={(on) => void setStyleActive(family, group.key, on)}
           label={t(group.active ? "style.deactivate" : "style.activate", { family, style: group.style })}
         />
@@ -491,16 +494,21 @@ function LicenseSection({ license, licenseUrl }: { license: string | null; licen
   );
 }
 
-function TagEditor({ family, tags }: { family: string; tags: string[] }) {
+function CollectionEditor({ family }: { family: string }) {
   const t = useT();
-  const setFamilyTags = useFontStore((s) => s.setFamilyTags);
+  const collections = useFontStore((s) => s.collections);
+  const toggleFamilyInCollection = useFontStore((s) => s.toggleFamilyInCollection);
   const [draft, setDraft] = useState("");
 
+  const inCollections = Object.keys(collections)
+    .filter((name) => (collections[name] ?? []).includes(family))
+    .sort((a, b) => a.localeCompare(b));
+
   const add = () => {
-    const next = draft.trim().toLowerCase();
-    if (next && !tags.includes(next)) {
+    const next = draft.trim();
+    if (next && !inCollections.includes(next)) {
       playTag(true);
-      void setFamilyTags(family, [...tags, next]);
+      void toggleFamilyInCollection(next, family);
     }
     setDraft("");
   };
@@ -508,9 +516,9 @@ function TagEditor({ family, tags }: { family: string; tags: string[] }) {
   return (
     <div className="tag-editor">
       <AnimatePresence>
-        {tags.map((tag) => (
+        {inCollections.map((col) => (
           <motion.span
-            key={tag}
+            key={col}
             className="tag-chip"
             initial={{ opacity: 0, scale: 0.85 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -518,12 +526,12 @@ function TagEditor({ family, tags }: { family: string; tags: string[] }) {
             transition={spring}
             layout
           >
-            {tag}
+            {col}
             <button
-              aria-label={t("tag.removeAria", { tag })}
+              aria-label={t("tag.removeAria", { tag: col })}
               onClick={() => {
                 playTag(false);
-                void setFamilyTags(family, tags.filter((x) => x !== tag));
+                void toggleFamilyInCollection(col, family);
               }}
             >
               <X size={11} strokeWidth={1.5} />
@@ -536,11 +544,11 @@ function TagEditor({ family, tags }: { family: string; tags: string[] }) {
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && add()}
-          placeholder={t("tag.addPlaceholder")}
-          aria-label={t("tag.addAria")}
+          placeholder={t("side.collectionPlaceholder")}
+          aria-label={t("side.newCollectionAria")}
           spellCheck={false}
         />
-        <button aria-label={t("tag.addAria")} onClick={add} disabled={!draft.trim()}>
+        <button aria-label={t("side.newCollectionAria")} onClick={add} disabled={!draft.trim()}>
           <Plus size={13} strokeWidth={1.5} />
         </button>
       </div>
@@ -627,31 +635,11 @@ export function DetailPanel() {
   const tags = useFontStore((s) => s.tags);
   const select = useFontStore((s) => s.select);
   const setFamilyActive = useFontStore((s) => s.setFamilyActive);
+  const activateFamilySession = useFontStore((s) => s.activateFamilySession);
+  const sessionActivated = useFontStore((s) => s.sessionActivated);
   const uninstallFamily = useFontStore((s) => s.uninstallFamily);
   const sampleText = useFontStore((s) => s.sampleText);
   const previewUppercase = useFontStore((s) => s.previewUppercase);
-
-  const panelWidth = useFontStore((s) => s.panelWidth);
-  const setPanelWidth = useFontStore((s) => s.setPanelWidth);
-  const dragging = useRef(false);
-
-  const onResizeDown = useCallback(
-    (e: React.PointerEvent) => {
-      dragging.current = true;
-      (e.target as HTMLElement).setPointerCapture(e.pointerId);
-      const onMove = (ev: PointerEvent) => {
-        if (dragging.current) setPanelWidth(window.innerWidth - ev.clientX);
-      };
-      const onUp = () => {
-        dragging.current = false;
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-      };
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
-    },
-    [setPanelWidth],
-  );
 
   const family = selectedFamily
     ? familiesFor(fonts, tags).get(selectedFamily) ?? null
@@ -671,13 +659,14 @@ export function DetailPanel() {
   const favorites = useFontStore((s) => s.favorites);
   const toggleFavorite = useFontStore((s) => s.toggleFavorite);
 
+  const locale = useLocale();
   const lead =
     family?.faces.find((f) => f.id === styleId) ??
     family?.faces.find((f) => f.style === "Regular") ??
     family?.faces[0] ??
     null;
   const { fontFamily } = useFontCss(lead);
-  const text = previewText(sampleText, family?.name ?? "", previewUppercase);
+  const text = previewText(sampleText, family?.name ?? "", previewUppercase, family?.scripts, locale);
   const heroInk = useInkPadding(fontFamily, "Aa", 56, 1, lead?.italic);
   const stripInk = useInkPadding(fontFamily, SPECIMEN_STRIP, 13, 1.3, lead?.italic);
 
@@ -714,28 +703,30 @@ export function DetailPanel() {
           .join(", ")
       : undefined;
   const canUninstall = family?.faces.some((f) => f.source !== "system") ?? false;
+  const trapRef = useFocusTrap<HTMLElement>(Boolean(family && lead));
 
   return (
     <AnimatePresence>
       {family && lead && (
-        <motion.aside
-          className="detail glass-e3"
-          style={{ width: panelWidth }}
-          initial={{ x: panelWidth, opacity: 0 }}
-          animate={{ x: 0, opacity: 1 }}
-          exit={{ x: panelWidth, opacity: 0, transition: panelExit }}
-          transition={springSoft}
+        <motion.div
+          className="compare-backdrop settings-backdrop detail-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          onClick={() => select(null)}
         >
-          <div
-            className="detail-resize"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label={t("detail.resize")}
-            onPointerDown={onResizeDown}
-            onDoubleClick={() => setPanelWidth(348)}
+          <motion.aside
+            ref={trapRef}
+            className="detail detail-modal glass-e3"
+            initial={{ y: 20, scale: 0.97, opacity: 0 }}
+            animate={{ y: 0, scale: 1, opacity: 1 }}
+            exit={{ y: 12, scale: 0.98, opacity: 0, transition: panelExit }}
+            transition={springSoft}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label={family.name}
           >
-            <GripVertical size={12} strokeWidth={1.5} />
-          </div>
 
           <motion.div
             key={family.name}
@@ -748,7 +739,6 @@ export function DetailPanel() {
               className="detail-head"
               variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0, transition: spring } }}
             >
-              <FormatBadge formats={family.formats} isVariable={family.isVariable} />
               <button
                 className="detail-title copy-name"
                 onClick={() => copyName(family.name, t("copy.familyName"))}
@@ -756,6 +746,8 @@ export function DetailPanel() {
               >
                 {family.name}
               </button>
+              <FormatBadge formats={family.formats} isVariable={family.isVariable} />
+              <span className="card-spacer" />
               <motion.button
                 className={`star-btn ${favorite ? "star-on" : ""}`}
                 aria-label={t(favorite ? "detail.unfavorite" : "detail.favorite")}
@@ -831,7 +823,11 @@ export function DetailPanel() {
                 on={family.active}
                 mixed={family.partial}
                 disabled={!family.deactivatable}
-                onChange={(on) => void setFamilyActive(family.name, on)}
+                variant={sessionActivated.includes(family.name) ? "session" : "default"}
+                onChange={(on, e) => {
+                  if (on && (e.metaKey || e.ctrlKey)) void activateFamilySession(family.name);
+                  else void setFamilyActive(family.name, on);
+                }}
                 label={t(family.active ? "card.deactivate" : "card.activate", { name: family.name })}
                 size="lg"
               />
@@ -1050,8 +1046,8 @@ export function DetailPanel() {
             <motion.section
               variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0, transition: spring } }}
             >
-              <div className="detail-heading">{t("detail.tags")}</div>
-              <TagEditor family={family.name} tags={family.tags} />
+              <div className="detail-heading">{t("side.collections")}</div>
+              <CollectionEditor family={family.name} />
             </motion.section>
 
             <motion.section
@@ -1077,6 +1073,7 @@ export function DetailPanel() {
             )}
           </motion.div>
         </motion.aside>
+        </motion.div>
       )}
     </AnimatePresence>
   );

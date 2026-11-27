@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AppState {
     pub deactivated: HashSet<String>,
@@ -40,9 +40,41 @@ pub struct AppState {
     #[serde(default = "default_true")]
     pub affinity_deactivate_on_quit: bool,
 
+    #[serde(default = "default_true")]
     pub online_fonts_enabled: bool,
 
     pub covers: HashMap<String, String>,
+
+    pub session_families: Vec<String>,
+
+    pub session_paths: Vec<String>,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self {
+            deactivated: HashSet::new(),
+            tags: HashMap::new(),
+            collections: HashMap::new(),
+            favorites: HashSet::new(),
+            extra_dirs: Vec::new(),
+            watch_enabled: false,
+            auto_activate_imports: false,
+            notes: HashMap::new(),
+            prefs: serde_json::Value::Null,
+            parked: HashMap::new(),
+            registry_backup: HashMap::new(),
+            library_dir: None,
+            library_dir_enabled: false,
+            linked: HashSet::new(),
+            affinity_enabled: false,
+            affinity_deactivate_on_quit: true,
+            online_fonts_enabled: true,
+            covers: HashMap::new(),
+            session_families: Vec::new(),
+            session_paths: Vec::new(),
+        }
+    }
 }
 
 pub struct Store(pub Mutex<AppState>);
@@ -145,5 +177,26 @@ mod portable_tests {
         assert!(dir.join("data").is_dir());
         assert!(!dir.join("data/.zfm-write-test").exists());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn defaults_and_session_roundtrip() {
+        let def = AppState::default();
+        assert!(def.online_fonts_enabled);
+        assert!(def.affinity_deactivate_on_quit);
+        assert!(def.session_families.is_empty());
+        assert!(def.session_paths.is_empty());
+
+        let empty_json: AppState = serde_json::from_str("{}").unwrap();
+        assert!(empty_json.online_fonts_enabled);
+        assert!(empty_json.affinity_deactivate_on_quit);
+
+        let mut state = AppState::default();
+        state.session_families = vec!["Inter".to_string()];
+        state.session_paths = vec!["/tmp/Inter-Regular.ttf".to_string()];
+        let json = serde_json::to_string(&state).unwrap();
+        let decoded: AppState = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded.session_families, vec!["Inter"]);
+        assert_eq!(decoded.session_paths, vec!["/tmp/Inter-Regular.ttf"]);
     }
 }

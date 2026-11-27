@@ -9,7 +9,7 @@ import { openContextMenu } from "../design/primitives/ContextMenu";
 import { useFontCss } from "../lib/fontLoader";
 import { buildFamilyMenu } from "../lib/menus";
 import { playStar } from "../lib/sound";
-import { useT } from "../lib/i18n";
+import { useLocale, useT } from "../lib/i18n";
 import { SIZES, useFontStore, type Family } from "../state/fontStore";
 import { SelectBox } from "./SelectBox";
 import { previewText } from "../lib/familyState";
@@ -35,15 +35,18 @@ const CoverTile = memo(function CoverTile({ family, cover }: { family: Family; c
   const selectWith = useFontStore((s) => s.selectWith);
   const toggleFavorite = useFontStore((s) => s.toggleFavorite);
   const setFamilyActive = useFontStore((s) => s.setFamilyActive);
+  const activateFamilySession = useFontStore((s) => s.activateFamilySession);
+  const isSession = useFontStore((s) => s.sessionActivated.includes(family.name));
   const chooseCover = useFontStore((s) => s.chooseCover);
   const [broken, setBroken] = useState(false);
 
   useEffect(() => setBroken(false), [cover]);
 
+  const locale = useLocale();
   const lead = family.faces.find((f) => f.style === "Regular") ?? family.faces[0];
   const showImage = Boolean(cover) && !broken;
   const { fontFamily } = useFontCss(showImage ? null : lead);
-  const text = previewText(sampleText, family.name, previewUppercase);
+  const text = previewText(sampleText, family.name, previewUppercase, family.scripts, locale);
 
   return (
     <article
@@ -129,7 +132,11 @@ const CoverTile = memo(function CoverTile({ family, cover }: { family: Family; c
           <PillToggle
             on={family.active}
             mixed={family.partial}
-            onChange={(on) => void setFamilyActive(family.name, on)}
+            variant={isSession ? "session" : "default"}
+            onChange={(on, e) => {
+              if (on && (e.metaKey || e.ctrlKey)) void activateFamilySession(family.name);
+              else void setFamilyActive(family.name, on);
+            }}
             label={t(family.active ? "card.deactivate" : "card.activate", { name: family.name })}
           />
         ) : family.webOnly ? (

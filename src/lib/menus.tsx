@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import type { MenuItem } from "../design/primitives/ContextMenu";
 import { toast } from "../design/primitives/Toast";
-import { allTags, familiesFor, useFontStore, type Family } from "../state/fontStore";
+import { familiesFor, useFontStore, type Family } from "../state/fontStore";
 import { ipc } from "./ipc";
 import { exportSpecimen } from "./specimen";
 import { t } from "./i18n";
@@ -198,18 +198,8 @@ export function buildSelectionMenu(names: string[]): MenuItem[] {
         action: () => void s.toggleFamiliesInCollection(name, names),
       }),
     ),
-    { kind: "separator" },
-    { kind: "heading", label: t("menu.tagAll") },
-    ...[...allTags(s.tags).keys()].map(
-      (tag): MenuItem => ({
-        kind: "check",
-        label: tag,
-        checked: names.every((f) => (s.tags[f] ?? []).includes(tag)),
-        action: () => void s.applyTagToFamilies(tag, names),
-      }),
-    ),
     {
-      label: t("menu.newTag"),
+      label: t("side.newCollection"),
       icon: <Plus size={14} strokeWidth={1.5} />,
       action: () => s.setBulkTagFor(names),
     },

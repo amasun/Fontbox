@@ -118,8 +118,9 @@ mod tests {
 
     #[test]
     fn client_refuses_when_disabled() {
-        let state = AppState::default();
-        assert!(!state.online_fonts_enabled);
+        let mut state = AppState::default();
+        assert!(state.online_fonts_enabled);
+        state.online_fonts_enabled = false;
         assert!(client(&state).is_err());
     }
 

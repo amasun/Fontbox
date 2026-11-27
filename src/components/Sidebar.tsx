@@ -1,49 +1,51 @@
 import { motion } from "motion/react";
-import { ChevronDown, Clock, Download, FileText, Folder, FolderOpen, FolderPlus, FolderTree, Globe, Pencil, History, Info, Keyboard, Library, Monitor, Plus, Power, PowerOff, Star, Tag, Trash2 } from "lucide-react";
+import { ChevronDown, Download, FileText, Folder, FolderOpen, FolderPlus, FolderTree, Globe, Pencil, History, Keyboard, Library, Plus, Power, PowerOff, Search, Star, Tag, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { openContextMenu } from "../design/primitives/ContextMenu";
 import { spring, springSoft, staggerDelay } from "../design/springs";
-import { allTags, familiesFor, useFontStore, type Family, type Nav } from "../state/fontStore";
+import { familiesFor, navKey, useFontStore, type Family, type Nav } from "../state/fontStore";
+import { isWatchedOnlyFamily } from "../lib/search";
 import { exportCollection, exportFontList } from "../lib/menus";
 import { folderGroups, folderLabel, inFolder } from "../lib/folders";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { toast } from "../design/primitives/Toast";
 import { t as translate, useT } from "../lib/i18n";
 
-function navKey(n: Nav): string {
-  if (n.kind === "tag") return `tag:${n.tag}`;
-  if (n.kind === "collection") return `col:${n.name}`;
-  if (n.kind === "favorites") return "favorites";
-  if (n.kind === "folder") return `dir:${n.path}`;
-  return n.kind;
-}
-
 function NavRow({
   nav,
+  isActive,
   icon,
   label,
   count,
+  kbd,
+  tour,
   index,
   title,
   onContextMenu,
 }: {
   nav: Nav;
+  isActive?: boolean;
   icon: React.ReactNode;
   label: string;
   count?: number;
+  kbd?: string;
+  tour?: string;
   index: number;
   title?: string;
   onContextMenu?: (e: React.MouseEvent) => void;
 }) {
   const current = useFontStore((s) => s.nav);
   const setNav = useFontStore((s) => s.setNav);
-  const active = navKey(current) === navKey(nav);
+  const active = isActive ?? navKey(current) === navKey(nav);
+  const tooltip =
+    count !== undefined ? `${title ?? label} (${count})` : (title ?? label);
   return (
     <motion.button
       className={`nav-row ${active ? "nav-active" : ""}`}
+      data-tour={tour}
       onClick={() => setNav(nav)}
       onContextMenu={onContextMenu}
-      title={title ?? label}
+      title={tooltip}
       initial={{ opacity: 0, x: -12 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ ...springSoft, delay: staggerDelay(index) }}
@@ -55,6 +57,7 @@ function NavRow({
       <span className="nav-icon">{icon}</span>
       <span className="nav-label">{label}</span>
       {count !== undefined && <span className="nav-count tabular">{count}</span>}
+      {kbd && <kbd className="kbd nav-kbd">{kbd}</kbd>}
     </motion.button>
   );
 }
@@ -79,7 +82,7 @@ function NewCollectionInput({ onDone }: { onDone: () => void }) {
       animate={{ opacity: 1, y: 0 }}
       transition={spring}
     >
-      <FolderOpen size={15} strokeWidth={1.5} />
+      <Tag size={15} strokeWidth={1.5} />
       <input
         ref={ref}
         value={name}
@@ -115,7 +118,7 @@ function RenameInput({
   }, []);
   return (
     <div className="collection-input">
-      <FolderOpen size={15} strokeWidth={1.5} />
+      <Tag size={15} strokeWidth={1.5} />
       <input
         ref={ref}
         value={name}
@@ -143,11 +146,12 @@ export function Sidebar() {
   const onlineEnabled = useFontStore((s) => s.settings.onlineFontsEnabled);
   const deleteCollection = useFontStore((s) => s.deleteCollection);
   const renameCollection = useFontStore((s) => s.renameCollection);
-  const setFamilyTags = useFontStore((s) => s.setFamilyTags);
   const pendingCollectionFor = useFontStore((s) => s.pendingCollectionFor);
   const extraDirs = useFontStore((s) => s.settings.extraDirs);
   const nav = useFontStore((s) => s.nav);
   const setNav = useFontStore((s) => s.setNav);
+  const search = useFontStore((s) => s.search);
+  const setSearch = useFontStore((s) => s.setSearch);
 
   useEffect(() => {
     if (nav.kind === "folder" && !extraDirs.includes(nav.path)) setNav({ kind: "library" });
@@ -160,20 +164,47 @@ export function Sidebar() {
     if (pendingCollectionFor) setCreating(true);
   }, [pendingCollectionFor]);
 
-  const familyCount = familiesFor(fonts, tags).size;
   const sessionActivated = useFontStore((s) => s.sessionActivated);
+  const recentlyUsed = useFontStore((s) => s.recentlyUsed);
+  const lastRecentRef = useRef<"lastImported" | "recentlyUsed">("lastImported");
+  useEffect(() => {
+    if (nav.kind === "lastImported" || nav.kind === "recentlyUsed") {
+      lastRecentRef.current = nav.kind;
+    }
+  }, [nav]);
+  const lastActivatedRef = useRef<"activatedAll" | "activated" | "activatedSession">("activatedAll");
+  useEffect(() => {
+    if (
+      nav.kind === "activatedAll" ||
+      nav.kind === "activated" ||
+      nav.kind === "activatedSession"
+    ) {
+      lastActivatedRef.current = nav.kind;
+    }
+  }, [nav]);
+  const recentCount = new Set([...lastImported, ...recentlyUsed]).size;
   const allFamilies = [...familiesFor(fonts, tags).values()];
+  const libraryCount = allFamilies.filter((f) => !isWatchedOnlyFamily(f, extraDirs)).length;
   const activatedCount = allFamilies.filter(
-    (f) => (f.active || f.partial) && !sessionActivated.includes(f.name),
+    (f) =>
+      (f.active || f.partial) &&
+      !sessionActivated.includes(f.name) &&
+      isWatchedOnlyFamily(f, extraDirs),
   ).length;
   const sessionCount = allFamilies.filter((f) =>
     sessionActivated.includes(f.name),
   ).length;
-  const deactivatedCount = allFamilies.filter((f) => !f.active && !f.webOnly).length;
-  const systemCount = allFamilies.filter(
-    (f) => f.faces.length > 0 && f.faces.every((face) => face.source === "system"),
+  const parkedCount = allFamilies.filter(
+    (f) =>
+      !f.active &&
+      !f.webOnly &&
+      f.faces.some(
+        (face) =>
+          !face.active &&
+          face.installable !== false &&
+          !extraDirs.some((dir) => inFolder(face.path, dir)),
+      ),
   ).length;
-  const tagCounts = allTags(tags);
   const folderCounts = new Map(
     extraDirs.map((dir) => [
       dir,
@@ -182,24 +213,64 @@ export function Sidebar() {
   );
   const collapsed = useFontStore((s) => s.collapsedSections);
   const toggleSection = useFontStore((s) => s.toggleSection);
+  const sidebarCollapsed = useFontStore((s) => s.sidebarCollapsed);
+  const setSidebarCollapsed = useFontStore((s) => s.setSidebarCollapsed);
   const collectionNames = Object.keys(collections).sort((a, b) => a.localeCompare(b));
-
-  const removeTagEverywhere = (tag: string) => {
-    for (const [family, list] of Object.entries(tags)) {
-      if (list.includes(tag)) {
-        void setFamilyTags(family, list.filter((t) => t !== tag));
-      }
-    }
-  };
 
   let i = 0;
   return (
     <motion.aside
-      className="sidebar"
+      className={`sidebar${sidebarCollapsed ? " sidebar-rail" : ""}`}
       initial={{ x: -48, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
       transition={springSoft}
     >
+      {sidebarCollapsed ? (
+        <button
+          className="nav-row sidebar-search-rail"
+          data-tour="search"
+          title={t("top.searchPlaceholder")}
+          aria-label={t("top.searchAria")}
+          onClick={() => {
+            setSidebarCollapsed(false);
+            if (nav.kind !== "search") setNav({ kind: "search" });
+            requestAnimationFrame(() => document.getElementById("global-search")?.focus());
+          }}
+        >
+          <span className="nav-icon">
+            <Search size={15} strokeWidth={1.5} />
+          </span>
+        </button>
+      ) : (
+        <div className="sidebar-search topbar-field" data-tour="search">
+          <Search size={14} strokeWidth={1.6} className="field-icon" />
+          <input
+            id="global-search"
+            value={search}
+            onFocus={() => {
+              if (nav.kind !== "search") setNav({ kind: "search" });
+            }}
+            onChange={(e) => {
+              if (nav.kind !== "search") setNav({ kind: "search" });
+              setSearch(e.target.value);
+            }}
+            placeholder={t("top.searchPlaceholder")}
+            aria-label={t("top.searchAria")}
+            spellCheck={false}
+          />
+          {search.length > 0 ? (
+            <button
+              className="search-clear"
+              onClick={() => setSearch("")}
+              aria-label={t("top.searchClear")}
+            >
+              <X size={13} strokeWidth={2} />
+            </button>
+          ) : (
+            <kbd className="kbd nav-kbd">/</kbd>
+          )}
+        </div>
+      )}
       <div className="sidebar-scroll">
         <div className={`sidebar-section ${collapsed.includes("browse") ? "sidebar-collapsed" : ""}`}>
           <div className="sidebar-heading sidebar-heading-row">
@@ -220,7 +291,7 @@ export function Sidebar() {
             nav={{ kind: "library" }}
             icon={<Library size={15} strokeWidth={1.5} />}
             label={t("side.library")}
-            count={familyCount}
+            count={libraryCount}
             index={i++}
           />
           <NavRow
@@ -231,40 +302,33 @@ export function Sidebar() {
             index={i++}
           />
           <NavRow
-            nav={{ kind: "lastImported" }}
+            nav={{ kind: lastRecentRef.current }}
+            isActive={nav.kind === "lastImported" || nav.kind === "recentlyUsed"}
             icon={<History size={15} strokeWidth={1.5} />}
-            label={t("side.lastImported")}
-            count={lastImported.length}
+            label={t("side.recent")}
+            count={recentCount}
             index={i++}
           />
           <NavRow
-            nav={{ kind: "activated" }}
+            nav={{ kind: lastActivatedRef.current }}
+            isActive={
+              nav.kind === "activatedAll" ||
+              nav.kind === "activated" ||
+              nav.kind === "activatedSession"
+            }
             icon={<Power size={15} strokeWidth={1.5} />}
             label={t("side.activated")}
-            count={activatedCount}
+            count={activatedCount + sessionCount}
             index={i++}
           />
-          <NavRow
-            nav={{ kind: "activatedSession" }}
-            icon={<Clock size={15} strokeWidth={1.5} />}
-            label={t("side.activatedUntilClose")}
-            count={sessionCount}
-            index={i++}
-          />
-          <NavRow
-            nav={{ kind: "deactivated" }}
-            icon={<PowerOff size={15} strokeWidth={1.5} />}
-            label={t("side.deactivated")}
-            count={deactivatedCount}
-            index={i++}
-          />
-          <NavRow
-            nav={{ kind: "system" }}
-            icon={<Monitor size={15} strokeWidth={1.5} />}
-            label={t("side.system")}
-            count={systemCount}
-            index={i++}
-          />
+          {onlineEnabled && (
+            <NavRow
+              nav={{ kind: "online" }}
+              icon={<Globe size={15} strokeWidth={1.5} />}
+              label={t("side.online")}
+              index={i++}
+            />
+          )}
           </>
           )}
         </div>
@@ -313,7 +377,7 @@ export function Sidebar() {
               <NavRow
                 key={name}
                 nav={{ kind: "collection", name }}
-                icon={<FolderOpen size={15} strokeWidth={1.5} />}
+                icon={<Tag size={15} strokeWidth={1.5} />}
                 label={name}
                 count={(collections[name] ?? []).length}
                 index={i++}
@@ -359,43 +423,6 @@ export function Sidebar() {
             </button>
           )}
         </div>
-
-        {tagCounts.size > 0 && (
-          <div className={`sidebar-section ${collapsed.includes("tags") ? "sidebar-collapsed" : ""}`}>
-            <div className="sidebar-heading sidebar-heading-row">
-              <button
-                className="sidebar-toggle"
-                onClick={() => toggleSection("tags")}
-                aria-expanded={!collapsed.includes("tags")}
-              >
-                <span className="sidebar-chevron">
-                  <ChevronDown size={12} strokeWidth={2} />
-                </span>
-                <span>{t("side.tags")}</span>
-              </button>
-            </div>
-            {!collapsed.includes("tags") &&
-              [...tagCounts.entries()].map(([tag, count]) => (
-              <NavRow
-                key={tag}
-                nav={{ kind: "tag", tag }}
-                icon={<Tag size={15} strokeWidth={1.5} />}
-                label={tag}
-                count={count}
-                index={i++}
-                onContextMenu={(e) =>
-                  openContextMenu(e, [
-                    {
-                      label: translate("menu.removeTagEverywhere", { tag }),
-                      danger: true,
-                      action: () => removeTagEverywhere(tag),
-                    },
-                  ])
-                }
-              />
-            ))}
-          </div>
-        )}
 
         {extraDirs.length > 0 && (
           <div className={`sidebar-section ${collapsed.includes("folders") ? "sidebar-collapsed" : ""}`}>
@@ -470,14 +497,13 @@ export function Sidebar() {
       </div>
 
       <div className="sidebar-footer">
-        {onlineEnabled && (
-          <NavRow
-            nav={{ kind: "online" }}
-            icon={<Globe size={15} strokeWidth={1.5} />}
-            label={t("side.online")}
-            index={i++}
-          />
-        )}
+        <NavRow
+          nav={{ kind: "parked" }}
+          icon={<PowerOff size={15} strokeWidth={1.5} />}
+          label={t("side.parked")}
+          count={parkedCount}
+          index={i++}
+        />
         <NavRow
           nav={{ kind: "trash" }}
           icon={<Trash2 size={15} strokeWidth={1.5} />}
@@ -485,16 +511,11 @@ export function Sidebar() {
           count={trash.length}
           index={i++}
         />
-        <NavRow
-          nav={{ kind: "about" }}
-          icon={<Info size={15} strokeWidth={1.5} />}
-          label={t("side.about")}
-          index={i++}
-        />
 
         <motion.button
           className="nav-row"
           onClick={() => useFontStore.getState().setHelpOpen(true)}
+          title={t("side.shortcuts")}
           initial={{ opacity: 0, x: -12 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ ...springSoft, delay: staggerDelay(i++) }}

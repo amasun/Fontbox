@@ -240,3 +240,8 @@ export function useLocalePref(): LocalePref {
   useSyncExternalStore(subscribe, getVersion, getVersion);
   return pref;
 }
+
+export function useLocale(): LocaleCode {
+  useSyncExternalStore(subscribe, getVersion, getVersion);
+  return resolved;
+}

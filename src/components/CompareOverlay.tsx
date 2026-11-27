@@ -9,24 +9,25 @@ import { FormatBadge } from "./FamilyCard";
 import { InkLine } from "./InkLine";
 import { useInkPadding } from "../lib/inkFit";
 import { previewText } from "../lib/familyState";
-import { useT } from "../lib/i18n";
+import { useLocale, useT } from "../lib/i18n";
 
 const COMPARE_SIZES = [14, 24, 40];
 
 function CompareColumn({ family, onRemove }: { family: Family; onRemove: () => void }) {
   const t = useT();
+  const locale = useLocale();
   const sampleText = useFontStore((s) => s.sampleText);
   const previewUppercase = useFontStore((s) => s.previewUppercase);
   const lead = family.faces.find((f) => f.style === "Regular") ?? family.faces[0];
   const { fontFamily } = useFontCss(lead);
-  const text = previewText(sampleText, family.name, previewUppercase);
+  const text = previewText(sampleText, family.name, previewUppercase, family.scripts, locale);
   const heroInk = useInkPadding(fontFamily, "Aa", 56, 1, lead.italic);
 
   return (
     <div className="compare-col">
       <header className="compare-col-head">
-        <FormatBadge formats={family.formats} isVariable={family.isVariable} />
         <span className="compare-col-name">{family.name}</span>
+        <FormatBadge formats={family.formats} isVariable={family.isVariable} />
         <button className="detail-close" aria-label={t("compare.remove", { name: family.name })} onClick={onRemove}>
           <X size={13} strokeWidth={1.5} />
         </button>

@@ -14,6 +14,8 @@ export function FontList({ families }: { families: Family[] }) {
   const t = useT();
   const parentRef = useRef<HTMLDivElement>(null);
   const setFamilyActive = useFontStore((s) => s.setFamilyActive);
+  const activateFamilySession = useFontStore((s) => s.activateFamilySession);
+  const sessionActivated = useFontStore((s) => s.sessionActivated);
   const selectWith = useFontStore((s) => s.selectWith);
   const selection = useFontStore((s) => s.selection);
 
@@ -103,7 +105,11 @@ export function FontList({ families }: { families: Family[] }) {
                     on={fam.active}
                     mixed={fam.partial}
                     disabled={!fam.deactivatable}
-                    onChange={(on) => void setFamilyActive(fam.name, on)}
+                    variant={sessionActivated.includes(fam.name) ? "session" : "default"}
+                    onChange={(on, e) => {
+                      if (on && (e.metaKey || e.ctrlKey)) void activateFamilySession(fam.name);
+                      else void setFamilyActive(fam.name, on);
+                    }}
                     label={t(fam.active ? "card.deactivate" : "card.activate", { name: fam.name })}
                   />
                 </span>

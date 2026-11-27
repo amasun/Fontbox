@@ -66,6 +66,14 @@ impl Aliases {
             || fs::canonicalize(source).is_ok_and(|real| self.targets.contains_key(&real))
     }
 
+    pub fn active_targets(&self) -> Vec<PathBuf> {
+        self.targets
+            .keys()
+            .filter(|p| p.is_file())
+            .cloned()
+            .collect()
+    }
+
     pub fn set(&mut self, source: &Path, active: bool) -> Result<(), String> {
         if active {
             self.link(source)

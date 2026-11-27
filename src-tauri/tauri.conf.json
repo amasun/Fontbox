@@ -10,6 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
         "title": "ZFontManager",
@@ -20,6 +21,7 @@
         "dragDropEnabled": true,
         "visible": false,
         "decorations": false,
+        "transparent": true,
         "label": "main"
       }
     ],

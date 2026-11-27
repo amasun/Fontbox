@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Tag, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { springSoft } from "../design/springs";
-import { allTags, useFontStore } from "../state/fontStore";
+import { useFontStore } from "../state/fontStore";
 import { useFocusTrap } from "../lib/useFocusTrap";
 import { playTag } from "../lib/sound";
 import { useT } from "../lib/i18n";
@@ -11,8 +11,8 @@ export function BulkTagPrompt() {
   const t = useT();
   const bulkTagFor = useFontStore((s) => s.bulkTagFor);
   const setBulkTagFor = useFontStore((s) => s.setBulkTagFor);
-  const applyTagToFamilies = useFontStore((s) => s.applyTagToFamilies);
-  const tags = useFontStore((s) => s.tags);
+  const toggleFamiliesInCollection = useFontStore((s) => s.toggleFamiliesInCollection);
+  const collections = useFontStore((s) => s.collections);
   const trapRef = useFocusTrap<HTMLDivElement>(Boolean(bulkTagFor));
   const [tag, setTag] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -26,12 +26,12 @@ export function BulkTagPrompt() {
   }, [bulkTagFor]);
 
   const add = () => {
-    const clean = tag.trim().toLowerCase();
+    const clean = tag.trim();
     if (!bulkTagFor || !clean) return;
-    const everyone = bulkTagFor.every((f) => (tags[f] ?? []).includes(clean));
+    const everyone = bulkTagFor.every((f) => (collections[clean] ?? []).includes(f));
     if (!everyone) {
       playTag(true);
-      void applyTagToFamilies(clean, bulkTagFor);
+      void toggleFamiliesInCollection(clean, bulkTagFor);
     }
     setTag("");
     inputRef.current?.focus();
@@ -40,10 +40,10 @@ export function BulkTagPrompt() {
   const toggle = (name: string, on: boolean) => {
     if (!bulkTagFor) return;
     playTag(!on);
-    void applyTagToFamilies(name, bulkTagFor);
+    void toggleFamiliesInCollection(name, bulkTagFor);
   };
 
-  const known = [...allTags(tags).keys()];
+  const known = Object.keys(collections).sort((a, b) => a.localeCompare(b));
 
   return (
     <AnimatePresence>
@@ -83,7 +83,7 @@ export function BulkTagPrompt() {
             {known.length > 0 && (
               <div className="bulktag-chips">
                 {known.map((name) => {
-                  const count = bulkTagFor.filter((f) => (tags[f] ?? []).includes(name)).length;
+                  const count = bulkTagFor.filter((f) => (collections[name] ?? []).includes(f)).length;
                   const on = count === bulkTagFor.length;
                   return (
                     <button
