@@ -209,12 +209,13 @@ interface FontStore {
   collapsedSections: string[];
   expandedFolderTrees: string[];
   sidebarCollapsed: boolean;
+  sidebarWidth: number;
   variableOnly: boolean;
   toggleableOnly: boolean;
   nav: Nav;
   selectedFamily: string | null;
 
-  pendingCollectionFor: string | null;
+  pendingCollectionFor: { families: string[]; name: string } | null;
 
   duplicateReport: { names: string[]; at: number } | null;
 
@@ -225,7 +226,8 @@ interface FontStore {
   activateFamilySession: (family: string) => Promise<void>;
   setFontFileActive: (path: string, active: boolean) => Promise<void>;
   uninstallFontFile: (path: string) => Promise<void>;
-  installPaths: (paths: string[], mode: InstallMode, destDir?: string | null) => Promise<string[]>;
+  installPaths: (paths: string[], mode: InstallMode, destDir?: string | null, quiet?: boolean) => Promise<string[]>;
+  installInto: (paths: string[], collection: string | null) => Promise<void>;
   uninstallFamily: (family: string) => Promise<void>;
   uninstallFamilies: (families: string[]) => Promise<void>;
   restoreTrash: (entryId: string) => Promise<void>;
@@ -294,6 +296,7 @@ interface FontStore {
   toggleSection: (id: string) => void;
   toggleFolderTree: (dir: string) => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
+  setSidebarWidth: (width: number) => void;
   setSoundPref: (pref: SoundLevel) => void;
   setThemePref: (pref: ThemePref) => void;
   setLocalePref: (pref: LocalePref) => void;
@@ -393,6 +396,7 @@ function persistPrefs(get: () => FontStore) {
       collapsedSections: s.collapsedSections,
       expandedFolderTrees: s.expandedFolderTrees,
       sidebarCollapsed: s.sidebarCollapsed,
+      sidebarWidth: s.sidebarWidth,
       onlineDownloadDir: s.onlineDownloadDir,
       soundPref: s.soundPref,
       themePref: s.themePref,
@@ -510,6 +514,7 @@ export const useFontStore = create<FontStore>((set, get) => ({
   collapsedSections: [],
   expandedFolderTrees: [],
   sidebarCollapsed: false,
+  sidebarWidth: 244,
   toggleableOnly: false,
   nav: { kind: "library" },
   selectedFamily: null,
@@ -581,6 +586,10 @@ export const useFontStore = create<FontStore>((set, get) => ({
           ? (prefs.expandedFolderTrees as unknown[]).filter((n): n is string => typeof n === "string")
           : [],
         sidebarCollapsed: prefs.sidebarCollapsed === true,
+        sidebarWidth:
+          typeof prefs.sidebarWidth === "number" && Number.isFinite(prefs.sidebarWidth)
+            ? Math.min(380, Math.max(170, Math.round(prefs.sidebarWidth)))
+            : 244,
         onlineDownloadDir:
           typeof prefs.onlineDownloadDir === "string" && prefs.onlineDownloadDir.trim().length > 0
             ? prefs.onlineDownloadDir
@@ -973,12 +982,30 @@ export const useFontStore = create<FontStore>((set, get) => ({
     }
   },
 
-  installPaths: async (paths, mode, destDir) => {
+  installPaths: async (paths, mode, destDir, quiet = false) => {
     try {
       const dupKeyOf = (f: { postscriptName: string | null; family: string; style: string }) =>
         f.postscriptName ?? `${f.family} ${f.style}`;
       const existing = get().fonts.map(dupKeyOf);
       const result = await ipc.installFonts(paths, existing, mode, destDir);
+      if (quiet) {
+        if (result.installed.length > 0) {
+          const added = [...new Set(result.installed.map((f) => f.family))];
+          const now = Date.now();
+          const nextRecent = recordRecentImports(get().recentImports, added, now);
+          const nextPaths = [...new Set([...get().knownFontPaths, ...result.installed.map((f) => f.path)])];
+          set({
+            fonts: [...get().fonts, ...result.installed],
+            recentImports: nextRecent,
+            lastImported: recentImportNames(nextRecent, now),
+            knownFontPaths: nextPaths,
+            hasKnownBaseline: true,
+          });
+          persistPrefs(get);
+        }
+        for (const err of result.errors) toast.error(t("toast.installFailed"), err);
+        return result.families;
+      }
       let installedFamilies: string[] = [];
       if (result.installed.length > 0) {
         installedFamilies = [...new Set(result.installed.map((f) => f.family))];
@@ -1031,10 +1058,33 @@ export const useFontStore = create<FontStore>((set, get) => ({
           duplicateReport: { names: [...result.duplicates], at: Date.now() },
         });
       }
-      return installedFamilies;
+      return result.families.length > 0 ? result.families : installedFamilies;
     } catch (e) {
       toast.error(t("toast.installFailed"), String(e));
       return [];
+    }
+  },
+
+  installInto: async (paths, collection) => {
+    const families = await get().installPaths(paths, "link", undefined, true);
+    if (families.length === 0) {
+      toast.error(t("toast.nothingToInstall"), t("toast.nothingToInstallSub"));
+      return;
+    }
+    if (collection === null) {
+      const base = (paths[0] ?? "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+      const name = base.replace(/\.(zip|ttf|otf|ttc|otc|woff2?|dfont)$/i, "");
+      set({ pendingCollectionFor: { families, name } });
+      return;
+    }
+    const ok = await get().addToCollections(new Map([[collection, families]]));
+    if (ok) {
+      toast.success(
+        t("toast.addedToCollection", { count: families.length, name: collection }),
+        shortList(families),
+        undefined,
+        { label: t("toast.openCollection"), run: () => get().setNav({ kind: "collection", name: collection }) },
+      );
     }
   },
 
@@ -1198,12 +1248,19 @@ export const useFontStore = create<FontStore>((set, get) => ({
     const clean = name.trim();
     if (!clean) return;
     if (get().collections[clean]) {
+      const pending = get().pendingCollectionFor?.families ?? [];
+      if (pending.length > 0) {
+        set({ pendingCollectionFor: null });
+        if (await get().addToCollections(new Map([[clean, pending]]))) {
+          toast.success(t("toast.addedToCollection", { count: pending.length, name: clean }), shortList(pending));
+        }
+        return;
+      }
       toast.error(t("toast.collectionExists"), t("toast.collectionExistsSub", { name: clean }));
       return;
     }
     const prev = get().collections;
-    const pending = get().pendingCollectionFor;
-    const families = pending ? [pending] : [];
+    const families = get().pendingCollectionFor?.families ?? [];
     set({
       collections: { ...prev, [clean]: families },
       pendingCollectionFor: null,
@@ -1212,7 +1269,11 @@ export const useFontStore = create<FontStore>((set, get) => ({
       await ipc.setCollection(clean, families);
       toast.success(
         t("toast.createdCollection", { name: clean }),
-        pending ? t("toast.familyAdded", { name: pending }) : t("toast.rightClickToAdd"),
+        families.length === 1
+          ? t("toast.familyAdded", { name: families[0] })
+          : families.length > 1
+            ? t("toast.familiesAdded", { count: families.length })
+            : t("toast.rightClickToAdd"),
       );
     } catch (e) {
       set({ collections: prev });
@@ -2029,6 +2090,11 @@ export const useFontStore = create<FontStore>((set, get) => ({
   },
   setSidebarCollapsed: (sidebarCollapsed) => {
     set({ sidebarCollapsed });
+    persistPrefs(get);
+  },
+  setSidebarWidth: (w) => {
+    const sidebarWidth = Math.min(380, Math.max(170, Math.round(w)));
+    set({ sidebarWidth });
     persistPrefs(get);
   },
   setTransparencyPref: (transparencyPref) => {

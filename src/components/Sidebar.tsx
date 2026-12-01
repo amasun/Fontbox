@@ -277,13 +277,16 @@ function FolderTreeBranch({
   );
 }
 
-function NewCollectionInput({ onDone }: { onDone: () => void }) {
+function NewCollectionInput({ initial, onDone }: { initial: string; onDone: () => void }) {
   const t = useT();
   const createCollection = useFontStore((s) => s.createCollection);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initial);
   const ref = useRef<HTMLInputElement>(null);
 
-  useEffect(() => ref.current?.focus(), []);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
 
   const commit = () => {
     if (name.trim()) void createCollection(name);
@@ -390,7 +393,10 @@ export function Sidebar() {
     });
 
   useEffect(() => {
-    if (pendingCollectionFor) setCreating(true);
+    if (!pendingCollectionFor) return;
+    setCreating(true);
+    const st = useFontStore.getState();
+    if (st.collapsedSections.includes("collections")) st.toggleSection("collections");
   }, [pendingCollectionFor]);
 
   const sessionActivated = useFontStore((s) => s.sessionActivated);
@@ -444,16 +450,42 @@ export function Sidebar() {
   const toggleSection = useFontStore((s) => s.toggleSection);
   const sidebarCollapsed = useFontStore((s) => s.sidebarCollapsed);
   const setSidebarCollapsed = useFontStore((s) => s.setSidebarCollapsed);
+  const sidebarWidth = useFontStore((s) => s.sidebarWidth);
+  const setSidebarWidth = useFontStore((s) => s.setSidebarWidth);
   const collectionNames = Object.keys(collections).sort((a, b) => a.localeCompare(b));
+
+  const startResize = (e: React.MouseEvent) => {
+    if (sidebarCollapsed || e.button !== 0) return;
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = sidebarWidth;
+    const onMove = (ev: MouseEvent) => setSidebarWidth(startW + (ev.clientX - startX));
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
 
   let i = 0;
   return (
     <motion.aside
       className={`sidebar${sidebarCollapsed ? " sidebar-rail" : ""}`}
+      style={sidebarCollapsed ? undefined : { width: sidebarWidth }}
       initial={{ x: -48, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
       transition={springSoft}
     >
+      {!sidebarCollapsed && (
+        <div
+          className="sidebar-resizer"
+          role="separator"
+          aria-orientation="vertical"
+          onMouseDown={startResize}
+          onDoubleClick={() => setSidebarWidth(244)}
+        />
+      )}
       {sidebarCollapsed ? (
         <button
           className="nav-row sidebar-search-rail"
@@ -590,6 +622,8 @@ export function Sidebar() {
             <>
               {creating && (
                 <NewCollectionInput
+                  key={pendingCollectionFor?.name ?? ""}
+                  initial={pendingCollectionFor?.name ?? ""}
                   onDone={() => {
                     setCreating(false);
                     useFontStore.setState({ pendingCollectionFor: null });

@@ -678,5 +678,14 @@
   "activated.deactivateAllTitle": "Alle Schriften deaktivieren?",
   "activated.deactivateAllBody": "Alle {count} aktiven Schriften in dieser Ansicht deaktivieren?",
   "activated.deactivateAllConfirm": "Alle deaktivieren",
-  "activated.cancel": "Abbrechen"
+  "activated.cancel": "Abbrechen",
+  "drop.toCollection": "Oder auf eine Sammlung ziehen, um die Schriften dort hinzuzufügen",
+  "drop.newCollection": "Neue Sammlung",
+  "toast.familiesAdded_one": "{count} Schriftfamilie hinzugefügt",
+  "toast.familiesAdded_other": "{count} Schriftfamilien hinzugefügt",
+  "toast.addedToCollection_one": "{count} Schriftfamilie zu „{name}“ hinzugefügt",
+  "toast.addedToCollection_other": "{count} Schriftfamilien zu „{name}“ hinzugefügt",
+  "toast.openCollection": "Sammlung öffnen",
+  "filter.searchPlaceholder": "Filter suchen…",
+  "filter.clearAll": "Zurücksetzen"
 }

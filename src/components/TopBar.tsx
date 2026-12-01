@@ -132,6 +132,37 @@ function FilterMenu() {
   const charSearching = useFontStore((s) => s.charSearching);
   const setCharFilter = useFontStore((s) => s.setCharFilter);
   const [open, setOpen] = useState(false);
+  const [filterQuery, setFilterQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setFilterQuery("");
+      return;
+    }
+    requestAnimationFrame(() => searchRef.current?.focus());
+  }, [open]);
+
+  const fq = filterQuery.trim().toLowerCase();
+  const matchFilter = (label: string, key?: string) =>
+    !fq || label.toLowerCase().includes(fq) || (key ? key.toLowerCase().includes(fq) : false);
+
+  const visibleSources = SOURCE_FILTERS.filter((s) => matchFilter(t(`source.${s}`), s));
+  const visibleClasses = CLASS_FILTERS.filter((c) => matchFilter(t(`class.${c}`), c));
+  const visibleScripts = SCRIPT_FILTERS.filter((sc) => matchFilter(t(`script.${sc}`), sc));
+  const visibleFormats = FORMAT_FILTERS.filter((fmt) => matchFilter(t(`format.${fmt}`), fmt));
+  const visibleFeatures = FEATURE_FILTERS.filter((tag) => matchFilter(t(`feat.${tag}`), tag));
+
+  const clearAllFilters = () => {
+    setSourceFilter("all");
+    for (const c of classFilter) toggleClassFilter(c);
+    for (const sc of scriptFilter) toggleScriptFilter(sc);
+    for (const fmt of formatFilter) toggleFormat(fmt);
+    for (const feat of featureFilter) toggleFeature(feat);
+    setCharFilter("");
+    if (variableOnly) setVariableOnly(false);
+    if (toggleableOnly) setToggleableOnly(false);
+  };
 
   const activeCount =
     classFilter.length +
@@ -169,90 +200,137 @@ function FilterMenu() {
               exit={{ opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.13 } }}
               transition={springSnappy}
             >
-              <li className="filter-heading" role="none">
-                {t("filter.show")}
-              </li>
-              {SOURCE_FILTERS.map((src) => (
-                <li key={src}>
+              <li className="filter-search-wrap" role="none">
+                <input
+                  ref={searchRef}
+                  className="filter-search-input"
+                  value={filterQuery}
+                  onChange={(e) => setFilterQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      e.stopPropagation();
+                      if (filterQuery) setFilterQuery("");
+                      else setOpen(false);
+                    }
+                  }}
+                  placeholder={t("filter.searchPlaceholder")}
+                  aria-label={t("filter.searchPlaceholder")}
+                  spellCheck={false}
+                />
+                {activeCount > 0 && (
                   <button
-                    role="option"
-                    aria-selected={sourceFilter === src}
-                    className={sourceFilter === src ? "sort-item sort-active" : "sort-item"}
-                    onClick={() => setSourceFilter(src)}
+                    type="button"
+                    className="filter-clear-all"
+                    onClick={clearAllFilters}
                   >
-                    <span>{t(`source.${src}`)}</span>
-                    {sourceFilter === src && <Check size={13} strokeWidth={2} />}
+                    {t("filter.clearAll")}
                   </button>
-                </li>
-              ))}
-              <li className="sort-sep" role="none" />
-              <li className="filter-heading" role="none">
-                {t("filter.classification")}
+                )}
               </li>
-              {CLASS_FILTERS.map((c) => (
-                <li key={c}>
-                  <button
-                    role="option"
-                    aria-selected={classFilter.includes(c)}
-                    className={classFilter.includes(c) ? "sort-item sort-active" : "sort-item"}
-                    onClick={() => toggleClassFilter(c)}
-                  >
-                    <span>{t(`class.${c}`)}</span>
-                    {classFilter.includes(c) && <Check size={13} strokeWidth={2} />}
-                  </button>
-                </li>
-              ))}
-              <li className="sort-sep" role="none" />
-              <li className="filter-heading" role="none">
-                {t("filter.languageSupport")}
-              </li>
-              {SCRIPT_FILTERS.map((sc) => (
-                <li key={sc}>
-                  <button
-                    role="option"
-                    aria-selected={scriptFilter.includes(sc)}
-                    className={scriptFilter.includes(sc) ? "sort-item sort-active" : "sort-item"}
-                    onClick={() => toggleScriptFilter(sc)}
-                  >
-                    <span>{t(`script.${sc}`)}</span>
-                    {scriptFilter.includes(sc) && <Check size={13} strokeWidth={2} />}
-                  </button>
-                </li>
-              ))}
-              <li className="sort-sep" role="none" />
-              <li className="filter-heading" role="none">
-                {t("filter.fileFormat")}
-              </li>
-              {FORMAT_FILTERS.map((fmt) => (
-                <li key={fmt}>
-                  <button
-                    role="option"
-                    aria-selected={formatFilter.includes(fmt)}
-                    className={formatFilter.includes(fmt) ? "sort-item sort-active" : "sort-item"}
-                    onClick={() => toggleFormat(fmt as FontFormat)}
-                  >
-                    <span>{t(`format.${fmt}`)}</span>
-                    {formatFilter.includes(fmt) && <Check size={13} strokeWidth={2} />}
-                  </button>
-                </li>
-              ))}
-              <li className="sort-sep" role="none" />
-              <li className="filter-heading" role="none">
-                {t("filter.typography")}
-              </li>
-              {FEATURE_FILTERS.map((tag) => (
-                <li key={tag}>
-                  <button
-                    role="option"
-                    aria-selected={featureFilter.includes(tag)}
-                    className={featureFilter.includes(tag) ? "sort-item sort-active" : "sort-item"}
-                    onClick={() => toggleFeature(tag)}
-                  >
-                    <span>{t(`feat.${tag}`)}</span>
-                    {featureFilter.includes(tag) && <Check size={13} strokeWidth={2} />}
-                  </button>
-                </li>
-              ))}
+              {visibleSources.length > 0 && (
+                <>
+                  <li className="filter-heading" role="none">
+                    {t("filter.show")}
+                  </li>
+                  {visibleSources.map((src) => (
+                    <li key={src}>
+                      <button
+                        role="option"
+                        aria-selected={sourceFilter === src}
+                        className={sourceFilter === src ? "sort-item sort-active" : "sort-item"}
+                        onClick={() => setSourceFilter(src)}
+                      >
+                        <span>{t(`source.${src}`)}</span>
+                        {sourceFilter === src && <Check size={13} strokeWidth={2} />}
+                      </button>
+                    </li>
+                  ))}
+                </>
+              )}
+              {visibleClasses.length > 0 && (
+                <>
+                  <li className="sort-sep" role="none" />
+                  <li className="filter-heading" role="none">
+                    {t("filter.classification")}
+                  </li>
+                  {visibleClasses.map((c) => (
+                    <li key={c}>
+                      <button
+                        role="option"
+                        aria-selected={classFilter.includes(c)}
+                        className={classFilter.includes(c) ? "sort-item sort-active" : "sort-item"}
+                        onClick={() => toggleClassFilter(c)}
+                      >
+                        <span>{t(`class.${c}`)}</span>
+                        {classFilter.includes(c) && <Check size={13} strokeWidth={2} />}
+                      </button>
+                    </li>
+                  ))}
+                </>
+              )}
+              {visibleScripts.length > 0 && (
+                <>
+                  <li className="sort-sep" role="none" />
+                  <li className="filter-heading" role="none">
+                    {t("filter.languageSupport")}
+                  </li>
+                  {visibleScripts.map((sc) => (
+                    <li key={sc}>
+                      <button
+                        role="option"
+                        aria-selected={scriptFilter.includes(sc)}
+                        className={scriptFilter.includes(sc) ? "sort-item sort-active" : "sort-item"}
+                        onClick={() => toggleScriptFilter(sc)}
+                      >
+                        <span>{t(`script.${sc}`)}</span>
+                        {scriptFilter.includes(sc) && <Check size={13} strokeWidth={2} />}
+                      </button>
+                    </li>
+                  ))}
+                </>
+              )}
+              {visibleFormats.length > 0 && (
+                <>
+                  <li className="sort-sep" role="none" />
+                  <li className="filter-heading" role="none">
+                    {t("filter.fileFormat")}
+                  </li>
+                  {visibleFormats.map((fmt) => (
+                    <li key={fmt}>
+                      <button
+                        role="option"
+                        aria-selected={formatFilter.includes(fmt)}
+                        className={formatFilter.includes(fmt) ? "sort-item sort-active" : "sort-item"}
+                        onClick={() => toggleFormat(fmt as FontFormat)}
+                      >
+                        <span>{t(`format.${fmt}`)}</span>
+                        {formatFilter.includes(fmt) && <Check size={13} strokeWidth={2} />}
+                      </button>
+                    </li>
+                  ))}
+                </>
+              )}
+              {visibleFeatures.length > 0 && (
+                <>
+                  <li className="sort-sep" role="none" />
+                  <li className="filter-heading" role="none">
+                    {t("filter.typography")}
+                  </li>
+                  {visibleFeatures.map((tag) => (
+                    <li key={tag}>
+                      <button
+                        role="option"
+                        aria-selected={featureFilter.includes(tag)}
+                        className={featureFilter.includes(tag) ? "sort-item sort-active" : "sort-item"}
+                        onClick={() => toggleFeature(tag)}
+                      >
+                        <span>{t(`feat.${tag}`)}</span>
+                        {featureFilter.includes(tag) && <Check size={13} strokeWidth={2} />}
+                      </button>
+                    </li>
+                  ))}
+                </>
+              )}
               <li className="sort-sep" role="none" />
               <li className="filter-heading" role="none">
                 {t("filter.containsChar")}

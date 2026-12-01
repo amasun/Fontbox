@@ -720,5 +720,14 @@
   "activated.deactivateAllTitle": "Отключить все шрифты?",
   "activated.deactivateAllBody": "Отключить все активные шрифты ({count}) в этом списке?",
   "activated.deactivateAllConfirm": "Отключить все",
-  "activated.cancel": "Отмена"
+  "activated.cancel": "Отмена",
+  "drop.toCollection": "Или перетащите на коллекцию, чтобы добавить шрифты в неё",
+  "drop.newCollection": "Новая коллекция",
+  "toast.familiesAdded_one": "Добавлено {count} семейство",
+  "toast.familiesAdded_other": "Добавлено семейств: {count}",
+  "toast.addedToCollection_one": "{count} семейство добавлено в «{name}»",
+  "toast.addedToCollection_other": "Семейств добавлено в «{name}»: {count}",
+  "toast.openCollection": "Открыть коллекцию",
+  "filter.searchPlaceholder": "Поиск фильтров…",
+  "filter.clearAll": "Сбросить"
 }

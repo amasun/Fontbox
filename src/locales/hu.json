@@ -678,5 +678,14 @@
   "activated.deactivateAllTitle": "Minden betűtípus kikapcsolása?",
   "activated.deactivateAllBody": "Kikapcsolja a nézetben lévő mind a(z) {count} aktív betűtípust?",
   "activated.deactivateAllConfirm": "Összes kikapcsolása",
-  "activated.cancel": "Mégse"
+  "activated.cancel": "Mégse",
+  "drop.toCollection": "Vagy húzd egy gyűjteményre, hogy oda kerüljenek a betűtípusok",
+  "drop.newCollection": "Új gyűjtemény",
+  "toast.familiesAdded_one": "{count} betűcsalád hozzáadva",
+  "toast.familiesAdded_other": "{count} betűcsalád hozzáadva",
+  "toast.addedToCollection_one": "{count} betűcsalád hozzáadva ehhez: „{name}”",
+  "toast.addedToCollection_other": "{count} betűcsalád hozzáadva ehhez: „{name}”",
+  "toast.openCollection": "Gyűjtemény megnyitása",
+  "filter.searchPlaceholder": "Szűrők keresése…",
+  "filter.clearAll": "Törlés"
 }

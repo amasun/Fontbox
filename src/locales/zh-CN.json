@@ -722,5 +722,12 @@
   "activated.deactivateAllTitle": "确认全部停用",
   "activated.deactivateAllBody": "确定要停用当前列表中的 {count} 款已启用字体吗？",
   "activated.deactivateAllConfirm": "确认停用",
-  "activated.cancel": "取消"
+  "activated.cancel": "取消",
+  "drop.toCollection": "或拖放到某个分组上，将字体加入该分组",
+  "drop.newCollection": "新建分组",
+  "toast.familiesAdded_other": "已加入 {count} 个字体家族",
+  "toast.addedToCollection_other": "已将 {count} 个字体家族加入“{name}”",
+  "toast.openCollection": "打开分组",
+  "filter.searchPlaceholder": "搜索筛选条件…",
+  "filter.clearAll": "清除"
 }

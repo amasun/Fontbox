@@ -657,5 +657,12 @@
   "activated.deactivateAllTitle": "確認全部停用",
   "activated.deactivateAllBody": "確定要停用目前列表中的 {count} 款已啟用字體嗎？",
   "activated.deactivateAllConfirm": "確認停用",
-  "activated.cancel": "取消"
+  "activated.cancel": "取消",
+  "drop.toCollection": "或拖放到某個分組上，將字型加入該分組",
+  "drop.newCollection": "新增分組",
+  "toast.familiesAdded_other": "已加入 {count} 個字型家族",
+  "toast.addedToCollection_other": "已將 {count} 個字型家族加入「{name}」",
+  "toast.openCollection": "開啟分組",
+  "filter.searchPlaceholder": "搜尋篩選條件…",
+  "filter.clearAll": "清除"
 }

@@ -657,5 +657,12 @@
   "activated.deactivateAllTitle": "すべて無効にしますか？",
   "activated.deactivateAllBody": "表示中の有効なフォント {count} 件をすべて無効にしますか？",
   "activated.deactivateAllConfirm": "すべて無効化",
-  "activated.cancel": "キャンセル"
+  "activated.cancel": "キャンセル",
+  "drop.toCollection": "コレクションの上にドロップすると、そのコレクションにフォントを追加します",
+  "drop.newCollection": "新しいコレクション",
+  "toast.familiesAdded_other": "{count} 個のファミリーを追加しました",
+  "toast.addedToCollection_other": "「{name}」に {count} 個のファミリーを追加しました",
+  "toast.openCollection": "コレクションを開く",
+  "filter.searchPlaceholder": "フィルターを検索…",
+  "filter.clearAll": "クリア"
 }

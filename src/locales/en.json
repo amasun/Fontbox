@@ -735,5 +735,14 @@
   "activated.deactivateAllTitle": "Deactivate all fonts?",
   "activated.deactivateAllBody": "Deactivate all {count} active fonts in this view?",
   "activated.deactivateAllConfirm": "Deactivate all",
-  "activated.cancel": "Cancel"
+  "activated.cancel": "Cancel",
+  "drop.toCollection": "Or drop onto a collection to add the fonts to it",
+  "drop.newCollection": "New collection",
+  "toast.familiesAdded_one": "{count} family added",
+  "toast.familiesAdded_other": "{count} families added",
+  "toast.addedToCollection_one": "Added {count} family to “{name}”",
+  "toast.addedToCollection_other": "Added {count} families to “{name}”",
+  "toast.openCollection": "Open collection",
+  "filter.searchPlaceholder": "Search filters…",
+  "filter.clearAll": "Clear all"
 }

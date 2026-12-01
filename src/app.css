@@ -203,6 +203,7 @@
 .resize-se { bottom: 0; right: 0; width: 12px; height: 12px; cursor: se-resize; }
 
 .sidebar {
+  position: relative;
   width: 244px;
   flex-shrink: 0;
   display: flex;
@@ -2275,6 +2276,111 @@ h2.detail-title.copy-name {
 .dropchoice-warn {
   color: var(--error);
   font-weight: 600;
+}
+.dropchoice-collections {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 32vh;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--e3);
+  border: 1.5px dashed rgba(var(--ink-rgb), 0.14);
+  transition: border-color var(--t-quick) ease;
+}
+.dropchoice-collections-on {
+  border-color: var(--accent-glow);
+}
+.dropchoice-collections-title {
+  font-size: var(--fs-13);
+  color: var(--text-secondary);
+}
+.dropchoice-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 0;
+  overflow: hidden;
+}
+.dropchoice-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 260px;
+  padding: 8px 13px;
+  border-radius: 8px;
+  font-size: var(--fs-13);
+  color: var(--text-primary);
+  background: rgba(var(--ink-rgb), 0.05);
+  border: 1px solid rgba(var(--ink-rgb), 0.1);
+  transition: border-color var(--t-quick) ease, box-shadow var(--t-state) ease,
+    color var(--t-quick) ease, background var(--t-state) ease, transform var(--t-state) ease;
+}
+.dropchoice-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dropchoice-chip-new {
+  color: var(--text-secondary);
+  border-style: dashed;
+}
+.dropchoice-chip-active {
+  color: var(--accent-a);
+  transform: translateY(-2px);
+  background: color-mix(in srgb, var(--accent-a) 12%, var(--e3));
+  border-color: var(--accent-glow);
+  border-style: solid;
+  box-shadow: 0 0 0 1.5px var(--accent-glow), 0 0 24px var(--accent-glow-soft);
+}
+.sidebar-resizer {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  right: -2px;
+  width: 5px;
+  cursor: col-resize;
+  z-index: 6;
+  border-radius: 999px;
+  transition: background var(--t-quick) ease;
+}
+.sidebar-resizer:hover,
+.sidebar-resizer:active {
+  background: color-mix(in srgb, var(--accent-a) 35%, transparent);
+}
+.filter-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 6px;
+  position: sticky;
+  top: 0;
+  background: color-mix(in srgb, var(--e3) 96%, transparent);
+  z-index: 2;
+}
+.filter-search-input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 5px;
+  font-size: var(--fs-12);
+  color: var(--text-primary);
+  background: rgba(var(--ink-rgb), 0.06);
+  border: 1px solid rgba(var(--ink-rgb), 0.1);
+  outline: none;
+}
+.filter-search-input:focus {
+  border-color: var(--accent-a);
+}
+.filter-clear-all {
+  font-size: var(--fs-11);
+  color: var(--accent-a);
+  padding: 3px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.filter-clear-all:hover {
+  background: var(--e2);
 }
 
 .install-toast {

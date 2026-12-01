@@ -699,5 +699,14 @@
   "activated.deactivateAllTitle": "Tout désactiver ?",
   "activated.deactivateAllBody": "Désactiver les {count} polices actives dans cette vue ?",
   "activated.deactivateAllConfirm": "Tout désactiver",
-  "activated.cancel": "Annuler"
+  "activated.cancel": "Annuler",
+  "drop.toCollection": "Ou déposez-les sur une collection pour y ajouter les polices",
+  "drop.newCollection": "Nouvelle collection",
+  "toast.familiesAdded_one": "{count} famille ajoutée",
+  "toast.familiesAdded_other": "{count} familles ajoutées",
+  "toast.addedToCollection_one": "{count} famille ajoutée à « {name} »",
+  "toast.addedToCollection_other": "{count} familles ajoutées à « {name} »",
+  "toast.openCollection": "Ouvrir la collection",
+  "filter.searchPlaceholder": "Rechercher des filtres…",
+  "filter.clearAll": "Effacer"
 }

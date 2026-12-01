@@ -699,5 +699,14 @@
   "activated.deactivateAllTitle": "Desativar todas as fontes?",
   "activated.deactivateAllBody": "Desativar todas as {count} fontes ativas nesta visualização?",
   "activated.deactivateAllConfirm": "Desativar todas",
-  "activated.cancel": "Cancelar"
+  "activated.cancel": "Cancelar",
+  "drop.toCollection": "Ou solte sobre uma coleção para adicionar as fontes a ela",
+  "drop.newCollection": "Nova coleção",
+  "toast.familiesAdded_one": "{count} família adicionada",
+  "toast.familiesAdded_other": "{count} famílias adicionadas",
+  "toast.addedToCollection_one": "{count} família adicionada a “{name}”",
+  "toast.addedToCollection_other": "{count} famílias adicionadas a “{name}”",
+  "toast.openCollection": "Abrir coleção",
+  "filter.searchPlaceholder": "Buscar filtros…",
+  "filter.clearAll": "Limpar"
 }
