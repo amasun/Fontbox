@@ -1,3 +1,4 @@
+pub mod community;
 pub mod fontsource;
 pub mod github;
 pub mod metadata_pb;

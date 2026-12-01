@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { folderGroups, folderLabel, inFolder, subfolderOf } from "../src/lib/folders.ts";
+import { buildFolderTree, folderGroups, folderLabel, inFolder, subfolderOf } from "../src/lib/folders.ts";
 
 test("a font belongs to the watched folder it sits in, at any depth", () => {
   assert.ok(inFolder("/home/me/Fonts/Lato.ttf", "/home/me/Fonts"));
@@ -40,4 +40,41 @@ test("folders turn into collections, whole or per subfolder", () => {
   assert.deepEqual([...whole.entries()], [["f", ["Lato", "Inter", "Loose"]]]);
   const split = folderGroups(families, "/f", true);
   assert.deepEqual(Object.fromEntries(split), { "Client A": ["Lato", "Inter"], "Client B": ["Inter"] });
+});
+
+test("buildFolderTree creates nested folder nodes with unique family counts", () => {
+  const families = [
+    {
+      name: "Lato",
+      faces: [
+        { path: "/f/Sans/Humanist/Lato-Regular.ttf" },
+        { path: "/f/Sans/Humanist/Lato-Bold.ttf" },
+      ],
+    },
+    { name: "Inter", faces: [{ path: "/f/Sans/Inter.ttf" }] },
+    { name: "Merriweather", faces: [{ path: "/f/Serif/Merriweather.ttf" }] },
+    { name: "Loose", faces: [{ path: "/f/Loose.ttf" }] },
+    { name: "Outside", faces: [{ path: "/g/Other/Outside.ttf" }] },
+  ];
+  assert.deepEqual(buildFolderTree(families, "/f"), [
+    {
+      name: "Sans",
+      path: "/f/Sans",
+      count: 2,
+      children: [
+        {
+          name: "Humanist",
+          path: "/f/Sans/Humanist",
+          count: 1,
+          children: [],
+        },
+      ],
+    },
+    {
+      name: "Serif",
+      path: "/f/Serif",
+      count: 1,
+      children: [],
+    },
+  ]);
 });

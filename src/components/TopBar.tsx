@@ -433,10 +433,12 @@ export function TopBar() {
   const setOnlineSource = useFontStore((s) => s.setOnlineSource);
   const onlineLoading = useFontStore((s) => s.onlineLoading);
   const nerdLoading = useFontStore((s) => s.nerdLoading);
+  const communityLoading = useFontStore((s) => s.communityLoading);
   const onlineViewMode = useFontStore((s) => s.onlineViewMode);
   const setOnlineViewMode = useFontStore((s) => s.setOnlineViewMode);
   const loadOnline = useFontStore((s) => s.loadOnlineCatalogue);
   const loadNerd = useFontStore((s) => s.loadNerdCatalogue);
+  const loadCommunity = useFontStore((s) => s.loadCommunityCatalogue);
   const sizeIndex = useFontStore((s) => s.sizeIndex);
   const setSizeIndex = useFontStore((s) => s.setSizeIndex);
   const viewMode = useFontStore((s) => s.viewMode);
@@ -505,7 +507,17 @@ export function TopBar() {
   );
 
   if (navKind === "online") {
-    const isLoading = onlineSource === "nerd" ? nerdLoading : onlineLoading;
+    const isLoading =
+      onlineSource === "nerd"
+        ? nerdLoading
+        : onlineSource === "community"
+          ? communityLoading
+          : onlineLoading;
+    const refresh = () => {
+      if (onlineSource === "nerd") return loadNerd(true);
+      if (onlineSource === "community") return loadCommunity(true);
+      return loadOnline(true);
+    };
     return (
       <motion.header
         ref={barRef}
@@ -515,7 +527,7 @@ export function TopBar() {
         transition={{ ...springSoft, delay: 0.06 }}
       >
         <div className="topbar-online-sources" role="tablist" aria-label={t("online.sources")}>
-          {(["google", "nerd"] as const).map((src) => (
+          {(["google", "nerd", "community"] as const).map((src) => (
             <button
               key={src}
               role="tab"
@@ -523,7 +535,7 @@ export function TopBar() {
               className={`online-chip${onlineSource === src ? " online-chip-on" : ""}`}
               onClick={() => setOnlineSource(src)}
             >
-              {t(src === "google" ? "online.source.google" : "online.source.nerd")}
+              {t(`online.source.${src}`)}
             </button>
           ))}
         </div>
@@ -533,7 +545,7 @@ export function TopBar() {
 
           <motion.button
             className="sort-btn"
-            onClick={() => void (onlineSource === "nerd" ? loadNerd(true) : loadOnline(true))}
+            onClick={() => void refresh()}
             disabled={isLoading}
             aria-label={t("online.refresh")}
             title={t("online.refresh")}

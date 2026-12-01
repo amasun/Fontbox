@@ -11,8 +11,8 @@ import { buildFamilyMenu } from "../lib/menus";
 import { playStar } from "../lib/sound";
 import { useLocale, useT } from "../lib/i18n";
 import { SIZES, useFontStore, type Family } from "../state/fontStore";
-import { SelectBox } from "./SelectBox";
 import { previewText } from "../lib/familyState";
+import { DuplicateBadge } from "./FamilyCard";
 
 const MIN_TILE = 220;
 const GAP = 14;
@@ -62,6 +62,10 @@ const CoverTile = memo(function CoverTile({ family, cover }: { family: Family; c
           st.togglePick(family.name);
           return;
         }
+        if (e.shiftKey || e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          if (e.shiftKey) window.getSelection()?.removeAllRanges();
+        }
         const mode = e.ctrlKey || e.metaKey ? "toggle" : e.shiftKey ? "range" : "single";
         selectWith(family.name, mode, st.visibleOrder);
       }}
@@ -98,7 +102,6 @@ const CoverTile = memo(function CoverTile({ family, cover }: { family: Family; c
             {text}
           </span>
         )}
-        <SelectBox family={family.name} className="cover-select" />
         <button
           className="cover-pick"
           aria-label={t(cover ? "cover.change" : "cover.set")}
@@ -116,6 +119,7 @@ const CoverTile = memo(function CoverTile({ family, cover }: { family: Family; c
           <span className="card-name">{family.name}</span>
           <span className="cover-meta tabular">{t("card.stylesCount", { count: family.styleCount })}</span>
         </div>
+        <DuplicateBadge family={family} />
         <button
           className={`star-btn ${favorite ? "star-on" : ""}`}
           aria-label={t(favorite ? "card.unfavorite" : "card.favorite", { name: family.name })}

@@ -136,6 +136,7 @@
   "card.stylesCount_other": "{count} stílus",
   "card.conflict": "Névütközés egy másik telepített betűtípussal",
   "card.conflictResolved": "Ugyanaz a betűtípus több fájlban – legfeljebb egy aktív, így az alkalmazásokat nem érinti",
+  "card.duplicateBadge": "Duplikált",
   "card.openCollection": "A(z) {name} gyűjtemény megnyitása",
   "card.osManaged": "Az operációs rendszer kezeli – nem deaktiválható",
   "card.osManagedShort": "OS",
@@ -466,6 +467,7 @@
   "menu.activate": "Aktiválás",
   "menu.deactivate": "Deaktiválás",
   "menu.activateUntilClose": "Aktiválás a program bezárásáig",
+  "menu.activatePermanently": "Végleges aktiválás",
   "menu.removeFromFavorites": "Eltávolítás a kedvencek közül",
   "menu.addToFavorites": "Hozzáadás a kedvencekhez",
   "menu.collections": "Gyűjtemények",
@@ -671,5 +673,10 @@
   "online.updatedHours_one": "frissítve {count} órája",
   "online.updatedHours_other": "frissítve {count} órája",
   "online.updatedDays_one": "frissítve {count} napja",
-  "online.updatedDays_other": "frissítve {count} napja"
+  "online.updatedDays_other": "frissítve {count} napja",
+  "activated.deactivateAll": "Összes kikapcsolása",
+  "activated.deactivateAllTitle": "Minden betűtípus kikapcsolása?",
+  "activated.deactivateAllBody": "Kikapcsolja a nézetben lévő mind a(z) {count} aktív betűtípust?",
+  "activated.deactivateAllConfirm": "Összes kikapcsolása",
+  "activated.cancel": "Mégse"
 }

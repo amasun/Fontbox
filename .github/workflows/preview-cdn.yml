@@ -1,0 +1,63 @@
+name: Build & Sync Preview WOFF2 CDN
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      sources:
+        description: "Comma-separated sources (nerd,freefont)"
+        required: false
+        default: "nerd,freefont"
+      force_rebuild:
+        description: "Force rebuild all subsets"
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  build-and-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r scripts/preview-cdn/requirements.txt
+
+      - name: Build WOFF2 preview subsets
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PREVIEW_CDN_BASE_URL: ${{ secrets.PREVIEW_CDN_BASE_URL }}
+        run: |
+          ARGS="--out-dir dist-previews --sources ${{ github.event.inputs.sources || 'nerd,freefont' }}"
+          if [ "${{ github.event.inputs.force_rebuild }}" = "true" ]; then
+            ARGS="$ARGS --force"
+          elif [ -n "$PREVIEW_CDN_BASE_URL" ]; then
+            ARGS="$ARGS --existing-index ${PREVIEW_CDN_BASE_URL%/}/index.json"
+          fi
+          python scripts/preview-cdn/build_previews.py $ARGS
+
+      - name: Sync WOFF2 subsets to Cloudflare R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          ENDPOINT="https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com"
+          BUCKET="s3://${{ secrets.R2_BUCKET }}"
+          aws s3 sync dist-previews "$BUCKET" \
+            --endpoint-url "$ENDPOINT" \
+            --exclude "index.json" \
+            --cache-control "public, max-age=31536000, immutable" \
+            --content-type "font/woff2"
+          aws s3 cp dist-previews/index.json "$BUCKET/index.json" \
+            --endpoint-url "$ENDPOINT" \
+            --cache-control "public, max-age=300" \
+            --content-type "application/json; charset=utf-8"

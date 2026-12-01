@@ -10,9 +10,27 @@ import { buildFamilyMenu } from "../lib/menus";
 import { openContextMenu } from "../design/primitives/ContextMenu";
 import { activeConflictsFor, conflictsFor, SIZES, useFontStore, type Family } from "../state/fontStore";
 import { playStar } from "../lib/sound";
-import { formatLabel, previewText, styleGroups, type StyleGroup } from "../lib/familyState";
+import { formatLabel, hasDuplicateFaces, previewText, styleGroups, type StyleGroup } from "../lib/familyState";
 import { useLocale, useT } from "../lib/i18n";
-import { SelectBox } from "./SelectBox";
+
+export function DuplicateBadge({ family }: { family: Family }) {
+  const t = useT();
+  const hasActiveConflict = useFontStore((s) => activeConflictsFor(s.fonts).has(family.name));
+  const hasConflict = useFontStore((s) => conflictsFor(s.fonts).has(family.name));
+  const isDuplicate = hasActiveConflict || hasConflict || hasDuplicateFaces(family.faces);
+  if (!isDuplicate) return null;
+  const tip = t(hasActiveConflict ? "card.conflict" : "card.conflictResolved");
+  return (
+    <span
+      className={`dup-badge ${hasActiveConflict ? "dup-badge-active" : ""}`}
+      title={tip}
+      aria-label={tip}
+    >
+      <AlertTriangle size={11} strokeWidth={2} />
+      <span>{t("card.duplicateBadge")}</span>
+    </span>
+  );
+}
 
 export function FormatBadge({
   formats,
@@ -142,8 +160,6 @@ export const FamilyCard = memo(function FamilyCard({ family }: { family: Family 
   const selected = useFontStore((s) => s.selection.includes(family.name));
   const favorite = useFontStore((s) => s.favorites.includes(family.name));
   const toggleFavorite = useFontStore((s) => s.toggleFavorite);
-  const hasActiveConflict = useFontStore((s) => activeConflictsFor(s.fonts).has(family.name));
-  const hasDormantConflict = useFontStore((s) => conflictsFor(s.fonts).has(family.name));
   const cover = useFontStore((s) => s.covers[family.name]);
   const collections = useFontStore((s) => s.collections);
   const setNav = useFontStore((s) => s.setNav);
@@ -182,6 +198,10 @@ export const FamilyCard = memo(function FamilyCard({ family }: { family: Family 
           st.togglePick(family.name);
           return;
         }
+        if (e.shiftKey || e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          if (e.shiftKey) window.getSelection()?.removeAllRanges();
+        }
         const mode = e.ctrlKey || e.metaKey ? "toggle" : e.shiftKey ? "range" : "single";
         selectWith(family.name, mode, st.visibleOrder);
       }}
@@ -199,7 +219,6 @@ export const FamilyCard = memo(function FamilyCard({ family }: { family: Family 
       layout="position"
     >
       <header className="card-head">
-        <SelectBox family={family.name} />
         <span className="card-name">{family.name}</span>
         <FormatBadge formats={family.formats} isVariable={family.isVariable} />
         {canExpand && (
@@ -250,25 +269,7 @@ export const FamilyCard = memo(function FamilyCard({ family }: { family: Family 
             )}
           </span>
         )}
-        {hasActiveConflict ? (
-          <span
-            className="conflict-badge"
-            title=""
-            aria-label={t("card.conflict")}
-          >
-            <AlertTriangle size={13} strokeWidth={1.5} />
-          </span>
-        ) : (
-          hasDormantConflict && (
-            <span
-              className="conflict-badge conflict-badge-dormant"
-              title=""
-              aria-label={t("card.conflictResolved")}
-            >
-              <AlertTriangle size={13} strokeWidth={1.5} />
-            </span>
-          )
-        )}
+        <DuplicateBadge family={family} />
         <motion.button
           className={`star-btn ${favorite ? "star-on" : ""}`}
           aria-label={t(favorite ? "card.unfavorite" : "card.favorite", { name: family.name })}

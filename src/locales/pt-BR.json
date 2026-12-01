@@ -137,6 +137,7 @@
   "card.stylesCount_many": "{count} estilos",
   "card.conflict": "Conflito de nome com outra fonte instalada",
   "card.conflictResolved": "A mesma fonte em vários arquivos — no máximo um está ativo, então os apps não são afetados",
+  "card.duplicateBadge": "Duplicada",
   "card.openCollection": "Abrir a coleção {name}",
   "card.osManaged": "Gerenciada pelo sistema operacional — não pode ser desativada",
   "card.osManagedShort": "SO",
@@ -471,6 +472,7 @@
   "menu.activate": "Ativar",
   "menu.deactivate": "Desativar",
   "menu.activateUntilClose": "Ativar até fechar",
+  "menu.activatePermanently": "Ativar permanentemente",
   "menu.removeFromFavorites": "Remover das favoritas",
   "menu.addToFavorites": "Adicionar às favoritas",
   "menu.collections": "Coleções",
@@ -692,5 +694,10 @@
   "online.updatedHours_other": "atualizado há {count} horas",
   "online.updatedDays_one": "atualizado há {count} dia",
   "online.updatedDays_many": "atualizado há {count} dias",
-  "online.updatedDays_other": "atualizado há {count} dias"
+  "online.updatedDays_other": "atualizado há {count} dias",
+  "activated.deactivateAll": "Desativar todas",
+  "activated.deactivateAllTitle": "Desativar todas as fontes?",
+  "activated.deactivateAllBody": "Desativar todas as {count} fontes ativas nesta visualização?",
+  "activated.deactivateAllConfirm": "Desativar todas",
+  "activated.cancel": "Cancelar"
 }

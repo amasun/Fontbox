@@ -4,8 +4,7 @@ import { useEffect, useRef } from "react";
 import { PillToggle } from "../design/primitives/PillToggle";
 import { formatBytes } from "../lib/fontLoader";
 import { useFontStore, type Family } from "../state/fontStore";
-import { FormatBadge } from "./FamilyCard";
-import { SelectAllBox, SelectBox } from "./SelectBox";
+import { DuplicateBadge, FormatBadge } from "./FamilyCard";
 import { buildFamilyMenu } from "../lib/menus";
 import { openContextMenu } from "../design/primitives/ContextMenu";
 import { useT } from "../lib/i18n";
@@ -38,9 +37,6 @@ export function FontList({ families }: { families: Family[] }) {
   return (
     <div className="list-wrap">
       <div className="list-header">
-        <span className="col-select">
-          <SelectAllBox names={families.map((f) => f.name)} />
-        </span>
         <span>{t("list.family")}</span>
         <span className="col-styles">{t("list.styles")}</span>
         <span className="col-format">{t("list.format")}</span>
@@ -52,8 +48,10 @@ export function FontList({ families }: { families: Family[] }) {
           {virtualizer.getVirtualItems().map((item) => {
             const fam = families[item.index];
             return (
-              <button
+              <div
                 key={item.key}
+                role="button"
+                tabIndex={0}
                 data-family={fam.name}
                 className={`list-row ${
                   selection.includes(fam.name) ? "row-selected" : ""
@@ -66,6 +64,14 @@ export function FontList({ families }: { families: Family[] }) {
                   height: 40,
                   transform: `translateY(${item.start}px)`,
                 }}
+                onKeyDown={(e) => {
+                  if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+                    e.preventDefault();
+                    const st = useFontStore.getState();
+                    if (st.comparePicking) st.togglePick(fam.name);
+                    else selectWith(fam.name, "single", st.visibleOrder);
+                  }
+                }}
                 onClick={(e) => {
                   const st = useFontStore.getState();
 
@@ -73,15 +79,16 @@ export function FontList({ families }: { families: Family[] }) {
                     st.togglePick(fam.name);
                     return;
                   }
+                  if (e.shiftKey || e.ctrlKey || e.metaKey) {
+                    e.preventDefault();
+                    if (e.shiftKey) window.getSelection()?.removeAllRanges();
+                  }
                   const mode =
                     e.ctrlKey || e.metaKey ? "toggle" : e.shiftKey ? "range" : "single";
                   selectWith(fam.name, mode, st.visibleOrder);
                 }}
                 onContextMenu={(e) => openContextMenu(e, buildFamilyMenu(fam))}
               >
-                <span className="col-select">
-                  <SelectBox family={fam.name} />
-                </span>
                 <span className="row-name">
                   {covers[fam.name] && (
                     <img
@@ -94,6 +101,7 @@ export function FontList({ families }: { families: Family[] }) {
                     />
                   )}
                   {fam.name}
+                  <DuplicateBadge family={fam} />
                 </span>
                 <span className="col-styles tabular">{fam.styleCount}</span>
                 <span className="col-format">
@@ -113,7 +121,7 @@ export function FontList({ families }: { families: Family[] }) {
                     label={t(fam.active ? "card.deactivate" : "card.activate", { name: fam.name })}
                   />
                 </span>
-              </button>
+              </div>
             );
           })}
         </div>

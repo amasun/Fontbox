@@ -1,12 +1,12 @@
 import { motion } from "motion/react";
-import { ChevronDown, Download, FileText, Folder, FolderOpen, FolderPlus, FolderTree, Globe, Pencil, History, Keyboard, Library, Plus, Power, PowerOff, Search, Star, Tag, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, FileText, Folder, FolderOpen, FolderPlus, Globe, Pencil, History, Keyboard, Library, Plus, Power, PowerOff, Search, Star, Tag, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { openContextMenu } from "../design/primitives/ContextMenu";
 import { spring, springSoft, staggerDelay } from "../design/springs";
 import { familiesFor, navKey, useFontStore, type Family, type Nav } from "../state/fontStore";
 import { isWatchedOnlyFamily } from "../lib/search";
 import { exportCollection, exportFontList } from "../lib/menus";
-import { folderGroups, folderLabel, inFolder } from "../lib/folders";
+import { buildFolderTree, folderLabel, inFolder, type FolderTreeNode } from "../lib/folders";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { toast } from "../design/primitives/Toast";
 import { t as translate, useT } from "../lib/i18n";
@@ -21,6 +21,7 @@ function NavRow({
   tour,
   index,
   title,
+  expand,
   onContextMenu,
 }: {
   nav: Nav;
@@ -32,6 +33,7 @@ function NavRow({
   tour?: string;
   index: number;
   title?: string;
+  expand?: { expanded: boolean; onToggle: () => void };
   onContextMenu?: (e: React.MouseEvent) => void;
 }) {
   const current = useFontStore((s) => s.nav);
@@ -39,6 +41,64 @@ function NavRow({
   const active = isActive ?? navKey(current) === navKey(nav);
   const tooltip =
     count !== undefined ? `${title ?? label} (${count})` : (title ?? label);
+  const content = (
+    <>
+      {active && (
+        <motion.span className="nav-pill" layoutId="nav-pill" transition={spring} />
+      )}
+      <span className="nav-icon">{icon}</span>
+      {expand ? (
+        <span className="folder-tree-name-wrap">
+          <span className="nav-label">{label}</span>
+          <button
+            type="button"
+            className="folder-tree-chevron"
+            aria-label={label}
+            aria-expanded={expand.expanded}
+            onClick={(e) => {
+              e.stopPropagation();
+              expand.onToggle();
+            }}
+          >
+            {expand.expanded ? (
+              <ChevronDown size={11} strokeWidth={2} />
+            ) : (
+              <ChevronRight size={11} strokeWidth={2} />
+            )}
+          </button>
+        </span>
+      ) : (
+        <span className="nav-label">{label}</span>
+      )}
+      {count !== undefined && <span className="nav-count tabular">{count}</span>}
+      {kbd && <kbd className="kbd nav-kbd">{kbd}</kbd>}
+    </>
+  );
+  if (expand) {
+    return (
+      <motion.div
+        role="button"
+        tabIndex={0}
+        className={`nav-row ${active ? "nav-active" : ""}`}
+        data-tour={tour}
+        onClick={() => setNav(nav)}
+        onKeyDown={(e) => {
+          if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+            e.preventDefault();
+            setNav(nav);
+          }
+        }}
+        onContextMenu={onContextMenu}
+        title={tooltip}
+        initial={{ opacity: 0, x: -12 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ ...springSoft, delay: staggerDelay(index) }}
+        whileTap={{ scale: 0.97 }}
+      >
+        {content}
+      </motion.div>
+    );
+  }
   return (
     <motion.button
       className={`nav-row ${active ? "nav-active" : ""}`}
@@ -51,14 +111,169 @@ function NavRow({
       transition={{ ...springSoft, delay: staggerDelay(index) }}
       whileTap={{ scale: 0.97 }}
     >
-      {active && (
-        <motion.span className="nav-pill" layoutId="nav-pill" transition={spring} />
-      )}
-      <span className="nav-icon">{icon}</span>
-      <span className="nav-label">{label}</span>
-      {count !== undefined && <span className="nav-count tabular">{count}</span>}
-      {kbd && <kbd className="kbd nav-kbd">{kbd}</kbd>}
+      {content}
     </motion.button>
+  );
+}
+
+function openWatchedFolderMenu({
+  e,
+  dir,
+  label,
+  allFamilies,
+  collections,
+  collectionNames,
+  listBySubfolder,
+}: {
+  e: React.MouseEvent;
+  dir: string;
+  label: string;
+  allFamilies: Family[];
+  collections: Record<string, string[]>;
+  collectionNames: string[];
+  listBySubfolder?: { checked: boolean; onToggle: () => void };
+}) {
+  const names = allFamilies
+    .filter((f) => f.faces.some((face) => inFolder(face.path, dir)))
+    .map((f) => f.name);
+  openContextMenu(e, [
+    {
+      label: translate("menu.showInFileManager"),
+      icon: <FolderOpen size={14} strokeWidth={1.5} />,
+      action: () =>
+        revealItemInDir(dir).catch((err) =>
+          toast.error(translate("toast.couldntOpenFileManager"), String(err)),
+        ),
+    },
+    { kind: "separator" },
+    {
+      label: translate("menu.collectFolder", { name: label }),
+      icon: <FolderPlus size={14} strokeWidth={1.5} />,
+      disabled: names.length === 0,
+      action: () => void useFontStore.getState().collectFolder(dir, false),
+    },
+    ...(listBySubfolder
+      ? [
+          {
+            kind: "check" as const,
+            label: translate("menu.listBySubfolder"),
+            checked: listBySubfolder.checked,
+            closeOnClick: true,
+            action: listBySubfolder.onToggle,
+          },
+        ]
+      : []),
+    ...(collectionNames.length > 0 && names.length > 0
+      ? [
+          { kind: "heading", label: translate("menu.addAllToCollection") } as const,
+          ...collectionNames.map((name) => ({
+            kind: "check" as const,
+            label: name,
+            checked: names.every((f) => (collections[name] ?? []).includes(f)),
+            action: () =>
+              void useFontStore.getState().toggleFamiliesInCollection(name, names),
+          })),
+        ]
+      : []),
+  ]);
+}
+
+function FolderTreeBranch({
+  nodes,
+  collapsedSubdirs,
+  onToggleSubdir,
+  allFamilies,
+  collections,
+  collectionNames,
+}: {
+  nodes: FolderTreeNode[];
+  collapsedSubdirs: Set<string>;
+  onToggleSubdir: (path: string) => void;
+  allFamilies: Family[];
+  collections: Record<string, string[]>;
+  collectionNames: string[];
+}) {
+  const current = useFontStore((s) => s.nav);
+  const setNav = useFontStore((s) => s.setNav);
+
+  return (
+    <div className="folder-tree-branch">
+      {nodes.map((node) => {
+        const hasChildren = node.children.length > 0;
+        const expanded = hasChildren && !collapsedSubdirs.has(node.path);
+        const active = current.kind === "folder" && current.path === node.path;
+
+        return (
+          <div key={node.path} className="folder-tree-item">
+            <div
+              role="button"
+              tabIndex={0}
+              className={`nav-row folder-tree-row ${active ? "nav-active" : ""}`}
+              title={`${node.path} (${node.count})`}
+              onClick={() => setNav({ kind: "folder", path: node.path })}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setNav({ kind: "folder", path: node.path });
+                }
+              }}
+              onContextMenu={(e) =>
+                openWatchedFolderMenu({
+                  e,
+                  dir: node.path,
+                  label: node.name,
+                  allFamilies,
+                  collections,
+                  collectionNames,
+                  listBySubfolder: hasChildren
+                    ? { checked: expanded, onToggle: () => onToggleSubdir(node.path) }
+                    : undefined,
+                })
+              }
+            >
+              {active && (
+                <motion.span className="nav-pill" layoutId="nav-pill" transition={spring} />
+              )}
+              <span className="nav-icon">
+                <Folder size={13} strokeWidth={1.5} />
+              </span>
+              <span className="folder-tree-name-wrap">
+                <span className="nav-label">{node.name}</span>
+                {hasChildren && (
+                  <button
+                    type="button"
+                    className="folder-tree-chevron"
+                    aria-label={node.name}
+                    aria-expanded={expanded}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleSubdir(node.path);
+                    }}
+                  >
+                    {expanded ? (
+                      <ChevronDown size={11} strokeWidth={2} />
+                    ) : (
+                      <ChevronRight size={11} strokeWidth={2} />
+                    )}
+                  </button>
+                )}
+              </span>
+              <span className="nav-count tabular">{node.count}</span>
+            </div>
+            {expanded && (
+              <FolderTreeBranch
+                nodes={node.children}
+                collapsedSubdirs={collapsedSubdirs}
+                onToggleSubdir={onToggleSubdir}
+                allFamilies={allFamilies}
+                collections={collections}
+                collectionNames={collectionNames}
+              />
+            )}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -154,11 +369,25 @@ export function Sidebar() {
   const setSearch = useFontStore((s) => s.setSearch);
 
   useEffect(() => {
-    if (nav.kind === "folder" && !extraDirs.includes(nav.path)) setNav({ kind: "library" });
+    if (
+      nav.kind === "folder" &&
+      !extraDirs.some((d) => d === nav.path || inFolder(nav.path, d))
+    ) {
+      setNav({ kind: "library" });
+    }
   }, [nav, extraDirs, setNav]);
 
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [collapsedSubdirs, setCollapsedSubdirs] = useState<Set<string>>(() => new Set());
+  const expandedFolderTrees = useFontStore((s) => s.expandedFolderTrees);
+  const toggleSubdir = (path: string) =>
+    setCollapsedSubdirs((prev) => {
+      const next = new Set(prev);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
 
   useEffect(() => {
     if (pendingCollectionFor) setCreating(true);
@@ -348,79 +577,86 @@ export function Sidebar() {
             <motion.button
               className="sidebar-add"
               aria-label={t("side.newCollection")}
-              onClick={() => setCreating(true)}
+              onClick={() => {
+                if (collapsed.includes("collections")) toggleSection("collections");
+                setCreating(true);
+              }}
               whileTap={{ scale: 0.9 }}
             >
               <Plus size={13} strokeWidth={2} />
             </motion.button>
           </div>
-          {creating && (
-            <NewCollectionInput
-              onDone={() => {
-                setCreating(false);
-                useFontStore.setState({ pendingCollectionFor: null });
-              }}
-            />
-          )}
-          {collectionNames.map((name) =>
-            renaming === name ? (
-              <RenameInput
-                key={name}
-                initial={name}
-                onCommit={(next) => {
-                  setRenaming(null);
-                  void renameCollection(name, next);
-                }}
-                onCancel={() => setRenaming(null)}
-              />
-            ) : (
-              <NavRow
-                key={name}
-                nav={{ kind: "collection", name }}
-                icon={<Tag size={15} strokeWidth={1.5} />}
-                label={name}
-                count={(collections[name] ?? []).length}
-                index={i++}
-                onContextMenu={(e) =>
-                  openContextMenu(e, [
-                    {
-                      label: translate("menu.rename"),
-                      icon: <Pencil size={14} strokeWidth={1.5} />,
-                      action: () => setRenaming(name),
-                    },
-                    {
-                      label: translate("menu.exportCollection"),
-                      icon: <Download size={14} strokeWidth={1.5} />,
-                      disabled: (collections[name] ?? []).length === 0,
-                      action: () => void exportCollection(name),
-                    },
-                    {
-                      label: translate("menu.exportFontList"),
-                      icon: <FileText size={14} strokeWidth={1.5} />,
-                      action: () => {
-                        const map = familiesFor(fonts, tags);
-                        const fams = (collections[name] ?? [])
-                          .map((n) => map.get(n))
-                          .filter((f): f is Family => Boolean(f));
-                        void exportFontList(fams, name);
-                      },
-                    },
-                    { kind: "separator" },
-                    {
-                      label: translate("menu.deleteCollection"),
-                      icon: <Trash2 size={14} strokeWidth={1.5} />,
-                      danger: true,
-                      action: () => void deleteCollection(name),
-                    },
-                  ])
-                }
-              />
-            ),
-          )}
-          {collectionNames.length === 0 && !creating && (
-            <button className="sidebar-hint" onClick={() => setCreating(true)}>
-              {t("side.firstCollection")}
-            </button>
+          {!collapsed.includes("collections") && (
+            <>
+              {creating && (
+                <NewCollectionInput
+                  onDone={() => {
+                    setCreating(false);
+                    useFontStore.setState({ pendingCollectionFor: null });
+                  }}
+                />
+              )}
+              {collectionNames.map((name) =>
+                renaming === name ? (
+                  <RenameInput
+                    key={name}
+                    initial={name}
+                    onCommit={(next) => {
+                      setRenaming(null);
+                      void renameCollection(name, next);
+                    }}
+                    onCancel={() => setRenaming(null)}
+                  />
+                ) : (
+                  <NavRow
+                    key={name}
+                    nav={{ kind: "collection", name }}
+                    icon={<Tag size={15} strokeWidth={1.5} />}
+                    label={name}
+                    count={(collections[name] ?? []).length}
+                    index={i++}
+                    onContextMenu={(e) =>
+                      openContextMenu(e, [
+                        {
+                          label: translate("menu.rename"),
+                          icon: <Pencil size={14} strokeWidth={1.5} />,
+                          action: () => setRenaming(name),
+                        },
+                        {
+                          label: translate("menu.exportCollection"),
+                          icon: <Download size={14} strokeWidth={1.5} />,
+                          disabled: (collections[name] ?? []).length === 0,
+                          action: () => void exportCollection(name),
+                        },
+                        {
+                          label: translate("menu.exportFontList"),
+                          icon: <FileText size={14} strokeWidth={1.5} />,
+                          action: () => {
+                            const map = familiesFor(fonts, tags);
+                            const fams = (collections[name] ?? [])
+                              .map((n) => map.get(n))
+                              .filter((f): f is Family => Boolean(f));
+                            void exportFontList(fams, name);
+                          },
+                        },
+                        { kind: "separator" },
+                        {
+                          label: translate("menu.deleteCollection"),
+                          icon: <Trash2 size={14} strokeWidth={1.5} />,
+                          danger: true,
+                          action: () => void deleteCollection(name),
+                        },
+                      ])
+                    }
+                  />
+                ),
+              )}
+              {collectionNames.length === 0 && !creating && (
+                <button className="sidebar-hint" onClick={() => setCreating(true)}>
+                  {t("side.firstCollection")}
+                </button>
+              )}
+            </>
           )}
         </div>
 
@@ -439,59 +675,57 @@ export function Sidebar() {
               </button>
             </div>
             {!collapsed.includes("folders") &&
-              extraDirs.map((dir) => (
-                <NavRow
-                  key={dir}
-                  nav={{ kind: "folder", path: dir }}
-                  icon={<Folder size={15} strokeWidth={1.5} />}
-                  label={folderLabel(dir)}
-                  title={dir}
-                  count={folderCounts.get(dir) ?? 0}
-                  index={i++}
-                  onContextMenu={(e) => {
-                    const inside = allFamilies.filter((f) =>
-                      f.faces.some((face) => inFolder(face.path, dir)),
-                    );
-                    const names = inside.map((f) => f.name);
-                    const subfolders = folderGroups(inside, dir, true).size;
-                    openContextMenu(e, [
-                      {
-                        label: translate("menu.showInFileManager"),
-                        icon: <FolderOpen size={14} strokeWidth={1.5} />,
-                        action: () =>
-                          revealItemInDir(dir).catch((err) =>
-                            toast.error(translate("toast.couldntOpenFileManager"), String(err)),
-                          ),
-                      },
-                      { kind: "separator" },
-                      {
-                        label: translate("menu.collectFolder", { name: folderLabel(dir) }),
-                        icon: <FolderPlus size={14} strokeWidth={1.5} />,
-                        disabled: names.length === 0,
-                        action: () => void useFontStore.getState().collectFolder(dir, false),
-                      },
-                      {
-                        label: translate("menu.collectSubfolders", { count: subfolders }),
-                        icon: <FolderTree size={14} strokeWidth={1.5} />,
-                        disabled: subfolders === 0,
-                        action: () => void useFontStore.getState().collectFolder(dir, true),
-                      },
-                      ...(collectionNames.length > 0 && names.length > 0
-                        ? [
-                            { kind: "heading", label: translate("menu.addAllToCollection") } as const,
-                            ...collectionNames.map((name) => ({
-                              kind: "check" as const,
-                              label: name,
-                              checked: names.every((f) => (collections[name] ?? []).includes(f)),
-                              action: () =>
-                                void useFontStore.getState().toggleFamiliesInCollection(name, names),
-                            })),
-                          ]
-                        : []),
-                    ]);
-                  }}
-                />
-              ))}
+              extraDirs.map((dir) => {
+                const tree = buildFolderTree(allFamilies, dir);
+                const treeOn = expandedFolderTrees.includes(dir);
+                return (
+                  <div key={dir} className="folder-tree-root">
+                    <NavRow
+                      nav={{ kind: "folder", path: dir }}
+                      icon={<Folder size={15} strokeWidth={1.5} />}
+                      label={folderLabel(dir)}
+                      title={dir}
+                      count={folderCounts.get(dir) ?? 0}
+                      index={i++}
+                      expand={
+                        tree.length > 0 && !sidebarCollapsed
+                          ? {
+                              expanded: treeOn,
+                              onToggle: () => useFontStore.getState().toggleFolderTree(dir),
+                            }
+                          : undefined
+                      }
+                      onContextMenu={(e) =>
+                        openWatchedFolderMenu({
+                          e,
+                          dir,
+                          label: folderLabel(dir),
+                          allFamilies,
+                          collections,
+                          collectionNames,
+                          listBySubfolder:
+                            tree.length > 0 || treeOn
+                              ? {
+                                  checked: treeOn,
+                                  onToggle: () => useFontStore.getState().toggleFolderTree(dir),
+                                }
+                              : undefined,
+                        })
+                      }
+                    />
+                    {treeOn && tree.length > 0 && !sidebarCollapsed && (
+                      <FolderTreeBranch
+                        nodes={tree}
+                        collapsedSubdirs={collapsedSubdirs}
+                        onToggleSubdir={toggleSubdir}
+                        allFamilies={allFamilies}
+                        collections={collections}
+                        collectionNames={collectionNames}
+                      />
+                    )}
+                  </div>
+                );
+              })}
           </div>
         )}
       </div>

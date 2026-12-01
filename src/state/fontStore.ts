@@ -7,6 +7,7 @@ import {
   type AffinityConnection,
   type AppSettings,
   type Classification,
+  type CommunityFamily,
   type FontFace,
   type FontFormat,
   type InstallMode,
@@ -16,6 +17,8 @@ import {
   type OnlineFamilyDetail,
   type OnlineProgress,
   type ScanProgress,
+  type WindowGlassConfig,
+  type WindowGlassStyle,
   type TrashEntry,
 } from "../lib/ipc";
 import { matchAffinityFonts, type AffinityEvent } from "../lib/affinity";
@@ -30,6 +33,8 @@ import {
 import { filterAndSortFamilies } from "../lib/search";
 import { toast } from "../design/primitives/Toast";
 import { setQuickMotion } from "../design/springs";
+
+let activationSeq = 0;
 import { setSoundLevel, type SoundLevel } from "../lib/sound";
 import { applyTheme, type ThemePref } from "../lib/theme";
 import {
@@ -51,7 +56,7 @@ let initStarted = false;
 
 export type ViewMode = "grid" | "tiles" | "list" | "waterfall" | "cards";
 export type OnlineViewMode = "rows" | "grid" | "list";
-export type OnlineSource = "google" | "nerd";
+export type OnlineSource = "google" | "nerd" | "community";
 export type MotionPref = "system" | "reduced";
 export type TransparencyPref = "full" | "reduced";
 export type UiScale = "auto" | number;
@@ -157,10 +162,17 @@ interface FontStore {
   nerdError: string | null;
   nerdDetail: NerdFamily | null;
   nerdPreviewPath: string | null;
+  communityFamilies: CommunityFamily[] | null;
+  communityFetchedAt: number | null;
+  communityLoading: boolean;
+  communityError: string | null;
+  communityDetail: CommunityFamily | null;
+  communityPreviewPath: string | null;
 
   adobeAvailable: boolean;
   motionPref: MotionPref;
   transparencyPref: TransparencyPref;
+  windowGlass: WindowGlassConfig;
   closeToTray: boolean;
   startMinimized: boolean;
   uiScale: UiScale;
@@ -195,6 +207,7 @@ interface FontStore {
   charMatches: string[] | null;
   charSearching: boolean;
   collapsedSections: string[];
+  expandedFolderTrees: string[];
   sidebarCollapsed: boolean;
   variableOnly: boolean;
   toggleableOnly: boolean;
@@ -262,10 +275,15 @@ interface FontStore {
   openNerdFamily: (id: string) => Promise<void>;
   closeNerdFamily: () => void;
   installNerdFamily: (id: string, variants: NerdVariant[]) => Promise<void>;
+  loadCommunityCatalogue: (force: boolean) => Promise<void>;
+  openCommunityFamily: (id: string) => Promise<void>;
+  closeCommunityFamily: () => void;
+  installCommunityFamily: (id: string) => Promise<void>;
   chooseCover: (family: string) => Promise<void>;
   removeCover: (family: string) => Promise<void>;
   setMotionPref: (pref: MotionPref) => void;
   setTransparencyPref: (pref: TransparencyPref) => void;
+  setWindowGlass: (patch: Partial<WindowGlassConfig>) => void;
   setCloseToTray: (v: boolean) => void;
   setStartMinimized: (v: boolean) => void;
   setUiScale: (scale: UiScale) => void;
@@ -274,6 +292,7 @@ interface FontStore {
   setSourceFilter: (v: SourceFilter) => void;
   setCharFilter: (ch: string) => void;
   toggleSection: (id: string) => void;
+  toggleFolderTree: (dir: string) => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   setSoundPref: (pref: SoundLevel) => void;
   setThemePref: (pref: ThemePref) => void;
@@ -319,6 +338,29 @@ function applyMotionPref(pref: MotionPref) {
 
 systemReducedMotion?.addEventListener("change", () => applyMotionPref(currentMotionPref));
 
+const DEFAULT_WINDOW_GLASS: WindowGlassConfig = {
+  style: "liquidRegular",
+  tintOpacity: 0.8,
+};
+
+function applyWindowGlass(cfg: WindowGlassConfig, reduced: boolean) {
+  const root = document.documentElement;
+  const effectiveStyle = reduced ? "off" : cfg.style;
+  root.style.setProperty("--app-radius", "16px");
+  root.dataset.glassStyle = effectiveStyle;
+  if (effectiveStyle === "off") {
+    root.style.setProperty("--mac-glass-canvas", "var(--canvas)");
+  } else if (cfg.tintOpacity > 0) {
+    const alpha = Math.min(cfg.tintOpacity * 0.65, 0.75);
+    root.style.setProperty("--mac-glass-canvas", `rgba(235, 235, 235, ${alpha})`);
+  } else {
+    root.style.setProperty("--mac-glass-canvas", "transparent");
+  }
+  if (root.dataset.platform === "macos") {
+    void ipc.setWindowGlass(reduced ? { ...cfg, style: "off" } : cfg);
+  }
+}
+
 function applyTransparencyPref(pref: TransparencyPref) {
   document.documentElement.dataset.transparency = pref;
 }
@@ -344,10 +386,12 @@ function persistPrefs(get: () => FontStore) {
       panelWidth: s.panelWidth,
       motionPref: s.motionPref,
       transparencyPref: s.transparencyPref,
+      windowGlass: s.windowGlass,
       closeToTray: s.closeToTray,
       startMinimized: s.startMinimized,
       uiScale: s.uiScale === "auto" ? null : s.uiScale,
       collapsedSections: s.collapsedSections,
+      expandedFolderTrees: s.expandedFolderTrees,
       sidebarCollapsed: s.sidebarCollapsed,
       onlineDownloadDir: s.onlineDownloadDir,
       soundPref: s.soundPref,
@@ -424,11 +468,18 @@ export const useFontStore = create<FontStore>((set, get) => ({
   nerdError: null,
   nerdDetail: null,
   nerdPreviewPath: null,
+  communityFamilies: null,
+  communityFetchedAt: null,
+  communityLoading: false,
+  communityError: null,
+  communityDetail: null,
+  communityPreviewPath: null,
   adobeAvailable: false,
   motionPref: "system",
   soundPref: "off",
   themePref: "light",
   transparencyPref: "full",
+  windowGlass: DEFAULT_WINDOW_GLASS,
   closeToTray: false,
   startMinimized: false,
   uiScale: "auto",
@@ -457,6 +508,7 @@ export const useFontStore = create<FontStore>((set, get) => ({
   charSearching: false,
   variableOnly: false,
   collapsedSections: [],
+  expandedFolderTrees: [],
   sidebarCollapsed: false,
   toggleableOnly: false,
   nav: { kind: "library" },
@@ -503,11 +555,30 @@ export const useFontStore = create<FontStore>((set, get) => ({
             : 348,
         motionPref: prefs.motionPref === "reduced" ? "reduced" : "system",
         transparencyPref: prefs.transparencyPref === "reduced" ? "reduced" : "full",
+        windowGlass: (() => {
+          const raw = prefs.windowGlass as Partial<WindowGlassConfig> | undefined;
+          if (!raw || typeof raw !== "object") return DEFAULT_WINDOW_GLASS;
+          const rawStyle = (raw.style as string | undefined) === "sidebar" ? "hud" : raw.style;
+          const styles: readonly WindowGlassStyle[] = [
+            "liquidRegular",
+            "hud",
+            "off",
+          ];
+          return {
+            style: styles.includes(rawStyle as WindowGlassStyle)
+              ? (rawStyle as WindowGlassStyle)
+              : DEFAULT_WINDOW_GLASS.style,
+            tintOpacity: DEFAULT_WINDOW_GLASS.tintOpacity,
+          };
+        })(),
         closeToTray: prefs.closeToTray === true,
         startMinimized: prefs.startMinimized === true,
         uiScale: typeof prefs.uiScale === "number" ? prefs.uiScale : "auto",
         collapsedSections: Array.isArray(prefs.collapsedSections)
           ? (prefs.collapsedSections as unknown[]).filter((n): n is string => typeof n === "string")
+          : [],
+        expandedFolderTrees: Array.isArray(prefs.expandedFolderTrees)
+          ? (prefs.expandedFolderTrees as unknown[]).filter((n): n is string => typeof n === "string")
           : [],
         sidebarCollapsed: prefs.sidebarCollapsed === true,
         onlineDownloadDir:
@@ -556,6 +627,7 @@ export const useFontStore = create<FontStore>((set, get) => ({
     applyTheme(get().themePref);
     applyMotionPref(get().motionPref);
     applyTransparencyPref(get().transparencyPref);
+    applyWindowGlass(get().windowGlass, get().transparencyPref === "reduced");
     try {
       const scale = get().uiScale;
       set({ appliedScale: await ipc.setUiScale(scale === "auto" ? null : scale) });
@@ -589,7 +661,7 @@ export const useFontStore = create<FontStore>((set, get) => ({
               );
             }
           });
-      }, 1500);
+      }, 600);
     });
     await listen<AffinityEvent>("affinity:event", (e) => {
       const evt = e.payload;
@@ -628,7 +700,8 @@ export const useFontStore = create<FontStore>((set, get) => ({
   },
 
   rescan: async (opts) => {
-    set({ phase: "scanning" });
+    const seq = activationSeq;
+    if (get().fonts.length === 0) set({ phase: "scanning" });
     try {
       const [fonts, tags, collections, favorites, notes, covers, trash, sessionFamilies] = await Promise.all([
         ipc.scanFonts(),
@@ -640,6 +713,7 @@ export const useFontStore = create<FontStore>((set, get) => ({
         ipc.listTrash(),
         ipc.getSessionActivated().catch(() => get().sessionActivated),
       ]);
+      if (activationSeq !== seq) return;
       let nextCollections = collections;
       let nextTags = tags;
       const legacyTagEntries = Object.entries(tags).filter(([, list]) => list.length > 0);
@@ -731,6 +805,7 @@ export const useFontStore = create<FontStore>((set, get) => ({
     if (!group) return;
     const paths = pathsToToggle(group.faces, active);
     if (paths.length === 0) return;
+    activationSeq++;
     const touched = new Set(paths);
     const prev = get().fonts;
     set({ fonts: prev.map((f) => (touched.has(f.path) ? { ...f, active } : f)) });
@@ -750,10 +825,11 @@ export const useFontStore = create<FontStore>((set, get) => ({
   setFamilyActive: async (family, active) => {
     const faces = get().fonts.filter((f) => f.family === family && f.deactivatable);
     const paths = pathsToToggle(faces, active);
-    if (paths.length === 0) return;
-
     const prevSession = get().sessionActivated;
     const removingSession = prevSession.includes(family);
+    if (paths.length === 0 && !(active && removingSession)) return;
+
+    activationSeq++;
     set({
       fonts: get().fonts.map((f) =>
         f.family === family && f.deactivatable ? { ...f, active } : f,
@@ -761,10 +837,15 @@ export const useFontStore = create<FontStore>((set, get) => ({
       sessionActivated: prevSession.filter((n) => n !== family),
     });
     try {
-      await ipc.setFontsActive(paths, active);
+      if (paths.length > 0) {
+        await ipc.setFontsActive(paths, active);
+      }
       recordUsed(get, set, [family]);
       if (removingSession) {
-        void ipc.removeSessionFamilies([family], paths);
+        await ipc.removeSessionFamilies(
+          [family],
+          faces.map((f) => f.path),
+        );
       }
     } catch (e) {
       set({ sessionActivated: prevSession });
@@ -777,6 +858,7 @@ export const useFontStore = create<FontStore>((set, get) => ({
     const faces = get().fonts.filter((f) => f.family === family && f.deactivatable);
     const paths = pathsToToggle(faces, true);
     if (paths.length === 0) return;
+    activationSeq++;
     set({
       fonts: get().fonts.map((f) =>
         f.family === family && f.deactivatable ? { ...f, active: true } : f,
@@ -1452,17 +1534,24 @@ export const useFontStore = create<FontStore>((set, get) => ({
       const next = selection.includes(family)
         ? selection.filter((f) => f !== family)
         : [...selection, family];
-      set({ selection: next, selectedFamily: family });
+      set({ selection: next, selectedFamily: null });
       return;
     }
-    if (mode === "range" && selectedFamily) {
-      const a = order.indexOf(selectedFamily);
-      const b = order.indexOf(family);
-      if (a !== -1 && b !== -1) {
-        const range = order.slice(Math.min(a, b), Math.max(a, b) + 1);
-        set({ selection: [...new Set([...selection, ...range])], selectedFamily: family });
-        return;
+    if (mode === "range") {
+      const anchor = selection[selection.length - 1] ?? selectedFamily;
+      if (anchor) {
+        const a = order.indexOf(anchor);
+        const b = order.indexOf(family);
+        if (a !== -1 && b !== -1) {
+          const span = order.slice(Math.min(a, b), Math.max(a, b) + 1);
+          const next = [...new Set([...selection, ...span])].filter((f) => f !== family);
+          next.push(family);
+          set({ selection: next, selectedFamily: null });
+          return;
+        }
       }
+      set({ selection: [family], selectedFamily: null });
+      return;
     }
     set({ selection: [family], selectedFamily: family });
   },
@@ -1709,6 +1798,76 @@ export const useFontStore = create<FontStore>((set, get) => ({
     }
   },
 
+  loadCommunityCatalogue: async (force) => {
+    if (!get().settings.onlineFontsEnabled) return;
+    if (get().communityLoading) return;
+    set({ communityLoading: true, communityError: null });
+    try {
+      const cat = await ipc.communityCatalogue(force);
+      set({
+        communityFamilies: cat.families,
+        communityFetchedAt: cat.fetchedAt,
+        communityLoading: false,
+      });
+    } catch (e) {
+      set({ communityLoading: false, communityError: String(e) });
+    }
+  },
+
+  openCommunityFamily: async (id) => {
+    const fam = get().communityFamilies?.find((f) => f.id === id) ?? null;
+    set({ communityDetail: fam, communityPreviewPath: null });
+    if (!fam) return;
+    try {
+      const path = await ipc.communityPreview(id);
+      if (get().communityDetail?.id === id) set({ communityPreviewPath: path });
+    } catch {
+      set({ communityPreviewPath: null });
+    }
+  },
+
+  closeCommunityFamily: () => {
+    const { communityDetail, onlineDownloading } = get();
+    if (communityDetail && onlineDownloading !== `community:${communityDetail.id}`) {
+      void ipc.communityClearStaging(communityDetail.id);
+    }
+    set({ communityDetail: null, communityPreviewPath: null });
+  },
+
+  installCommunityFamily: async (id) => {
+    if (get().onlineDownloading) return;
+    const fam =
+      get().communityDetail?.id === id
+        ? get().communityDetail
+        : get().communityFamilies?.find((f) => f.id === id) ?? null;
+    if (!fam) return;
+    set({ onlineDownloading: `community:${id}`, onlineProgress: null });
+    try {
+      const res = await ipc.communityDownload(id);
+      const rawDest = get().onlineDownloadDir;
+      const destDir = rawDest && get().settings.extraDirs.includes(rawDest) ? rawDest : null;
+      const installed = await get().installPaths(res.paths, "move", destDir);
+      const targetFamilies = installed.length > 0 ? installed : [fam.family];
+      const now = Date.now();
+      const nextRecent = recordRecentImports(get().recentImports, targetFamilies, now);
+      set({ recentImports: nextRecent, lastImported: recentImportNames(nextRecent, now) });
+      persistPrefs(get);
+      const tagName = fam.sourceLabel;
+      const prevTag = get().collections[tagName] ?? [];
+      const nextTag = [...new Set([...prevTag, ...targetFamilies])];
+      if (!get().collections[tagName] || nextTag.length !== prevTag.length) {
+        set({ collections: { ...get().collections, [tagName]: nextTag } });
+        await ipc.setCollection(tagName, nextTag);
+      }
+      await ipc.communityClearStaging(id);
+      set({ communityDetail: null, communityPreviewPath: null });
+    } catch (e) {
+      toast.error(t("toast.onlineDownloadFailed"), String(e));
+    } finally {
+      set({ onlineDownloading: null, onlineProgress: null });
+    }
+  },
+
   setMotionPref: (motionPref) => {
     set({ motionPref });
     applyMotionPref(motionPref);
@@ -1863,6 +2022,11 @@ export const useFontStore = create<FontStore>((set, get) => ({
     set({ collapsedSections: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] });
     persistPrefs(get);
   },
+  toggleFolderTree: (dir) => {
+    const cur = get().expandedFolderTrees;
+    set({ expandedFolderTrees: cur.includes(dir) ? cur.filter((d) => d !== dir) : [...cur, dir] });
+    persistPrefs(get);
+  },
   setSidebarCollapsed: (sidebarCollapsed) => {
     set({ sidebarCollapsed });
     persistPrefs(get);
@@ -1870,6 +2034,13 @@ export const useFontStore = create<FontStore>((set, get) => ({
   setTransparencyPref: (transparencyPref) => {
     set({ transparencyPref });
     applyTransparencyPref(transparencyPref);
+    applyWindowGlass(get().windowGlass, transparencyPref === "reduced");
+    persistPrefs(get);
+  },
+  setWindowGlass: (patch) => {
+    const next = { ...get().windowGlass, ...patch };
+    set({ windowGlass: next });
+    applyWindowGlass(next, get().transparencyPref === "reduced");
     persistPrefs(get);
   },
   setCloseToTray: (closeToTray) => {

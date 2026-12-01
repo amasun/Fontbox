@@ -37,3 +37,58 @@ export function folderGroups(
   }
   return groups;
 }
+
+export interface FolderTreeNode {
+  name: string;
+  path: string;
+  count: number;
+  children: FolderTreeNode[];
+}
+
+export function buildFolderTree(
+  families: { name: string; faces: { path: string }[] }[],
+  rootDir: string,
+): FolderTreeNode[] {
+  const base = rootDir.replace(/[\\/]+$/, "");
+  const sep = rootDir.includes("\\") ? "\\" : "/";
+  interface Draft {
+    name: string;
+    path: string;
+    families: Set<string>;
+    children: Map<string, Draft>;
+  }
+  const rootChildren = new Map<string, Draft>();
+
+  for (const family of families) {
+    for (const face of family.faces) {
+      if (!inFolder(face.path, rootDir)) continue;
+      const rel = face.path.slice(base.length + 1).split(/[\\/]+/).filter(Boolean);
+      if (rel.length <= 1) continue;
+      rel.pop();
+      let map = rootChildren;
+      let curPath = base;
+      for (const seg of rel) {
+        curPath = `${curPath}${sep}${seg}`;
+        let node = map.get(seg);
+        if (!node) {
+          node = { name: seg, path: curPath, families: new Set(), children: new Map() };
+          map.set(seg, node);
+        }
+        node.families.add(family.name);
+        map = node.children;
+      }
+    }
+  }
+
+  const finalize = (map: Map<string, Draft>): FolderTreeNode[] =>
+    [...map.values()]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((d) => ({
+        name: d.name,
+        path: d.path,
+        count: d.families.size,
+        children: finalize(d.children),
+      }));
+
+  return finalize(rootChildren);
+}

@@ -137,6 +137,7 @@
   "card.stylesCount_many": "{count} styles",
   "card.conflict": "Conflit de nom avec une autre police installée",
   "card.conflictResolved": "Même police dans plusieurs fichiers — un seul au plus est actif, les applications ne sont donc pas touchées",
+  "card.duplicateBadge": "Doublon",
   "card.openCollection": "Ouvrir la collection {name}",
   "card.osManaged": "Gérée par le système d’exploitation — impossible à désactiver",
   "card.osManagedShort": "OS",
@@ -471,6 +472,7 @@
   "menu.activate": "Activer",
   "menu.deactivate": "Désactiver",
   "menu.activateUntilClose": "Activer jusqu’à la fermeture",
+  "menu.activatePermanently": "Activer définitivement",
   "menu.removeFromFavorites": "Retirer des favoris",
   "menu.addToFavorites": "Ajouter aux favoris",
   "menu.collections": "Collections",
@@ -692,5 +694,10 @@
   "online.updatedHours_other": "mis à jour il y a {count} heures",
   "online.updatedDays_one": "mis à jour il y a {count} jour",
   "online.updatedDays_many": "mis à jour il y a {count} jours",
-  "online.updatedDays_other": "mis à jour il y a {count} jours"
+  "online.updatedDays_other": "mis à jour il y a {count} jours",
+  "activated.deactivateAll": "Tout désactiver",
+  "activated.deactivateAllTitle": "Tout désactiver ?",
+  "activated.deactivateAllBody": "Désactiver les {count} polices actives dans cette vue ?",
+  "activated.deactivateAllConfirm": "Tout désactiver",
+  "activated.cancel": "Annuler"
 }

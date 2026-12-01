@@ -11,6 +11,7 @@ import { usePathFontCss } from "../lib/fontLoader";
 import { cardFontName, useCardPreview } from "../lib/cardPreview";
 import type { OnlineFamily } from "../lib/ipc";
 import { NerdBrowser } from "./NerdBrowser";
+import { CommunityBrowser } from "./CommunityBrowser";
 import { ago } from "../lib/ago";
 import { previewText } from "../lib/familyState";
 import { folderLabel } from "../lib/folders";
@@ -50,7 +51,13 @@ export function OnlineView() {
 
   return (
     <div className="online-shell">
-      {source === "nerd" ? <NerdBrowser /> : <GoogleBrowser />}
+      {source === "nerd" ? (
+        <NerdBrowser />
+      ) : source === "community" ? (
+        <CommunityBrowser />
+      ) : (
+        <GoogleBrowser />
+      )}
     </div>
   );
 }

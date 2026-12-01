@@ -136,6 +136,7 @@
   "card.stylesCount_other": "{count} Schnitte",
   "card.conflict": "Namenskonflikt mit einer anderen installierten Schrift",
   "card.conflictResolved": "Dieselbe Schrift in mehreren Dateien — höchstens eine ist aktiv, Apps sind also nicht betroffen",
+  "card.duplicateBadge": "Duplikat",
   "card.openCollection": "Sammlung {name} öffnen",
   "card.osManaged": "Vom Betriebssystem verwaltet — kann nicht ausgeschaltet werden",
   "card.osManagedShort": "OS",
@@ -466,6 +467,7 @@
   "menu.activate": "Aktivieren",
   "menu.deactivate": "Deaktivieren",
   "menu.activateUntilClose": "Bis zum Beenden aktivieren",
+  "menu.activatePermanently": "Dauerhaft aktivieren",
   "menu.removeFromFavorites": "Aus Favoriten entfernen",
   "menu.addToFavorites": "Zu Favoriten hinzufügen",
   "menu.collections": "Sammlungen",
@@ -671,5 +673,10 @@
   "online.updatedHours_one": "vor {count} Stunde aktualisiert",
   "online.updatedHours_other": "vor {count} Stunden aktualisiert",
   "online.updatedDays_one": "vor {count} Tag aktualisiert",
-  "online.updatedDays_other": "vor {count} Tagen aktualisiert"
+  "online.updatedDays_other": "vor {count} Tagen aktualisiert",
+  "activated.deactivateAll": "Alle deaktivieren",
+  "activated.deactivateAllTitle": "Alle Schriften deaktivieren?",
+  "activated.deactivateAllBody": "Alle {count} aktiven Schriften in dieser Ansicht deaktivieren?",
+  "activated.deactivateAllConfirm": "Alle deaktivieren",
+  "activated.cancel": "Abbrechen"
 }

@@ -7,13 +7,15 @@ pub const USER_AGENT: &str = concat!(
     " (+https://zsync.eu/zfontmanager/)"
 );
 
-pub const ALLOWED_HOSTS: [&str; 6] = [
+pub const ALLOWED_HOSTS: [&str; 8] = [
     "api.fontsource.org",
     "cdn.jsdelivr.net",
     "raw.githubusercontent.com",
     "github.com",
     "release-assets.githubusercontent.com",
     "objects.githubusercontent.com",
+    "api.fontshare.com",
+    "cdn.fontshare.com",
 ];
 
 const MAX_REDIRECTS: usize = 5;

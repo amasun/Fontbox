@@ -77,19 +77,24 @@ async fn scan_fonts(app: tauri::AppHandle) -> Result<Vec<FontFace>, String> {
 
 #[tauri::command]
 fn set_font_active(store: State<Store>, path: String, active: bool) -> Result<(), String> {
+    watcher::mute_for(std::time::Duration::from_millis(2000));
     let mut state = store.0.lock().map_err(|e| e.to_string())?;
     state.session_paths.retain(|p| p != &path);
-    activation::sync(&mut state, &path, active)?;
+    let res = activation::sync(&mut state, &path, active);
+    watcher::mute_for(std::time::Duration::from_millis(2000));
+    res?;
     store::save(&state)
 }
 
 #[tauri::command]
 fn set_fonts_active(store: State<Store>, paths: Vec<String>, active: bool) -> Result<(), String> {
+    watcher::mute_for(std::time::Duration::from_millis(2000));
     let mut state = store.0.lock().map_err(|e| e.to_string())?;
     let touched: std::collections::HashSet<&str> = paths.iter().map(String::as_str).collect();
     state.session_paths.retain(|p| !touched.contains(p.as_str()));
 
     let batch = activation::sync_many(&mut state, &paths, active);
+    watcher::mute_for(std::time::Duration::from_millis(2000));
     store::save(&state)?;
     diag::batch(active, paths.len(), batch.failed.len());
     activation::batch_error(&batch.failed, paths.len())
@@ -304,6 +309,90 @@ async fn nerd_download(
 #[tauri::command]
 fn nerd_clear_staging(id: String) {
     online::nerd::clear_staging(&id);
+}
+
+#[tauri::command]
+async fn community_catalogue(
+    store: State<'_, Store>,
+    force: bool,
+) -> Result<online::community::CommunityCatalogueResponse, String> {
+    let client = {
+        let state = store.0.lock().map_err(|e| e.to_string())?;
+        net::client(&state)?
+    };
+    online::community::catalogue(&client, force).await
+}
+
+#[tauri::command]
+async fn community_preview(
+    app: tauri::AppHandle,
+    store: State<'_, Store>,
+    id: String,
+) -> Result<String, String> {
+    let client = {
+        let state = store.0.lock().map_err(|e| e.to_string())?;
+        net::client(&state)?
+    };
+    let path = online::community::preview(&client, &id).await?;
+    if let Some(parent) = std::path::Path::new(&path).parent() {
+        allow_dir(&app, parent);
+    }
+    Ok(path)
+}
+
+#[tauri::command]
+async fn community_card_preview(
+    store: State<'_, Store>,
+    id: String,
+) -> Result<tauri::ipc::Response, String> {
+    let client = {
+        let state = store.0.lock().map_err(|e| e.to_string())?;
+        net::client(&state)?
+    };
+    online::community::card_preview(&client, &id)
+        .await
+        .map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+async fn community_card_slices(
+    app: tauri::AppHandle,
+    store: State<'_, Store>,
+    id: String,
+    text: String,
+) -> Result<Vec<online::community::CardPreviewSlice>, String> {
+    let client = {
+        let state = store.0.lock().map_err(|e| e.to_string())?;
+        net::client(&state)?
+    };
+    let slices = online::community::card_preview_slices(&client, &id, &text).await?;
+    if let Some(first) = slices.first() {
+        if let Some(parent) = std::path::Path::new(&first.path).parent() {
+            allow_dir(&app, parent);
+        }
+    }
+    Ok(slices)
+}
+
+#[tauri::command]
+async fn community_download(
+    app: tauri::AppHandle,
+    store: State<'_, Store>,
+    id: String,
+) -> Result<online::DownloadResult, String> {
+    let client = {
+        let state = store.0.lock().map_err(|e| e.to_string())?;
+        net::client(&state)?
+    };
+    let report = move |p: online::DownloadProgress| {
+        let _ = tauri::Emitter::emit(&app, "online:progress", p);
+    };
+    online::community::download(&report, &client, &id).await
+}
+
+#[tauri::command]
+fn community_clear_staging(id: String) {
+    online::community::clear_staging(&id);
 }
 
 #[tauri::command]
@@ -633,9 +722,11 @@ fn set_fonts_active_session(
     family: String,
     paths: Vec<String>,
 ) -> Result<(), String> {
+    watcher::mute_for(std::time::Duration::from_millis(2000));
     let mut state = store.0.lock().map_err(|e| e.to_string())?;
     let total = paths.len();
     let batch = activation::sync_many(&mut state, &paths, true);
+    watcher::mute_for(std::time::Duration::from_millis(2000));
     if !batch.done.is_empty() || batch.failed.is_empty() {
         if !state.session_families.contains(&family) {
             state.session_families.push(family);
@@ -684,6 +775,7 @@ fn remove_session_families(
     families: Vec<String>,
     paths: Vec<String>,
 ) -> Result<(), String> {
+    watcher::mute_for(std::time::Duration::from_millis(2000));
     let mut state = store.0.lock().map_err(|e| e.to_string())?;
     let fam_set: std::collections::HashSet<&str> = families.iter().map(String::as_str).collect();
     let path_set: std::collections::HashSet<&str> = paths.iter().map(String::as_str).collect();
@@ -851,8 +943,12 @@ fn apply_watch(app: &tauri::AppHandle, enabled: bool, extra: &[String]) -> Resul
     let handle: State<watcher::WatchHandle> = app.state();
     let mut slot = handle.0.lock().map_err(|e| e.to_string())?;
     *slot = None;
-    if enabled {
-        let dirs = scanner::all_dirs(extra).into_iter().map(|(d, _)| d).collect();
+    let dirs: Vec<std::path::PathBuf> = if enabled {
+        scanner::all_dirs(extra).into_iter().map(|(d, _)| d).collect()
+    } else {
+        extra.iter().map(std::path::PathBuf::from).collect()
+    };
+    if !dirs.is_empty() {
         *slot = Some(watcher::start(app.clone(), dirs)?);
     }
     Ok(())
@@ -1103,6 +1199,88 @@ fn install_macos_zoom_monitor(handle: tauri::AppHandle) {
     }
 }
 
+const MACOS_WINDOW_RADIUS: f64 = 16.0;
+
+fn default_glass_style() -> String {
+    "liquidRegular".to_owned()
+}
+
+fn default_glass_opacity() -> f64 {
+    0.8
+}
+
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WindowGlassConfig {
+    #[serde(default = "default_glass_style")]
+    style: String,
+    #[serde(default = "default_glass_opacity")]
+    tint_opacity: f64,
+}
+
+impl Default for WindowGlassConfig {
+    fn default() -> Self {
+        Self {
+            style: default_glass_style(),
+            tint_opacity: default_glass_opacity(),
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn apply_macos_glass(window: &tauri::WebviewWindow, cfg: &WindowGlassConfig) {
+    use tauri::window::{Color, Effect, EffectState, EffectsBuilder};
+
+    let radius = MACOS_WINDOW_RADIUS;
+    if cfg.style == "off" {
+        let _ = window.set_effects(None);
+    } else {
+        let mut builder = match cfg.style.as_str() {
+            "hud" => EffectsBuilder::new().effect(Effect::HudWindow),
+            _ => EffectsBuilder::new().effects([Effect::LiquidGlassRegular, Effect::HudWindow]),
+        }
+        .state(EffectState::Active)
+        .radius(radius);
+
+        let alpha = (default_glass_opacity().clamp(0.0, 1.0) * 255.0).round() as u8;
+        if alpha > 0 {
+            builder = builder.color(Color(235, 235, 235, alpha));
+        }
+
+        let _ = window.set_effects(builder.build());
+    }
+
+    let w = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        if let Ok(ns_win) = w.ns_window() {
+            unsafe {
+                let ns_win = &*(ns_win as *const objc2::runtime::AnyObject);
+                let content_view: *const objc2::runtime::AnyObject =
+                    objc2::msg_send![ns_win, contentView];
+                if !content_view.is_null() {
+                    let _: () = objc2::msg_send![content_view, setWantsLayer: true];
+                    let layer: *const objc2::runtime::AnyObject =
+                        objc2::msg_send![content_view, layer];
+                    if !layer.is_null() {
+                        let _: () = objc2::msg_send![layer, setCornerRadius: radius];
+                        let _: () = objc2::msg_send![layer, setMasksToBounds: true];
+                    }
+                }
+                let _: () = objc2::msg_send![ns_win, invalidateShadow];
+            }
+        }
+    });
+}
+
+#[tauri::command]
+fn set_window_glass(window: tauri::WebviewWindow, config: WindowGlassConfig) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    apply_macos_glass(&window, &config);
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, config);
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "windows")]
@@ -1130,6 +1308,22 @@ pub fn run() {
         .get("uiScale")
         .and_then(|v| v.as_f64())
         .map(|s| s.clamp(0.5, 2.0));
+    let glass_pref: WindowGlassConfig = {
+        let reduced = state
+            .prefs
+            .get("transparencyPref")
+            .and_then(|v| v.as_str())
+            == Some("reduced");
+        let mut cfg = state
+            .prefs
+            .get("windowGlass")
+            .and_then(|v| serde_json::from_value::<WindowGlassConfig>(v.clone()).ok())
+            .unwrap_or_default();
+        if reduced {
+            cfg.style = "off".to_owned();
+        }
+        cfg
+    };
     let extra_dirs = state.extra_dirs.clone();
     let library_dir = state.active_library_dir().map(|s| s.to_owned());
     let linked_dirs: Vec<String> = state.linked.iter().cloned().collect();
@@ -1149,6 +1343,8 @@ pub fn run() {
             install_macos_zoom_monitor(app.handle().clone());
             if let Some(window) = app.get_webview_window("main") {
                 fit_window(&window, ui_scale_pref);
+                #[cfg(target_os = "macos")]
+                apply_macos_glass(&window, &glass_pref);
             }
             let tray_ok = build_tray(app.handle()).is_ok();
             if let Some(window) = app.get_webview_window("main") {
@@ -1175,9 +1371,7 @@ pub fn run() {
                     allow_dir(app.handle(), parent);
                 }
             }
-            if watch_enabled {
-                let _ = apply_watch(app.handle(), true, &extra_dirs);
-            }
+            let _ = apply_watch(app.handle(), watch_enabled, &extra_dirs);
             if !cfg!(target_os = "linux") {
                 let affinity_app = app.handle().clone();
                 std::thread::spawn(move || loop {
@@ -1190,6 +1384,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             set_autostart,
             get_autostart,
+            set_window_glass,
             scan_fonts,
             set_font_active,
             set_fonts_active,
@@ -1215,6 +1410,12 @@ pub fn run() {
             nerd_preview,
             nerd_download,
             nerd_clear_staging,
+            community_catalogue,
+            community_preview,
+            community_card_preview,
+            community_card_slices,
+            community_download,
+            community_clear_staging,
             restore_from_trash,
             delete_trash_entry,
             empty_trash,

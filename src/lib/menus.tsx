@@ -235,22 +235,38 @@ export function buildFamilyMenu(family: Family): MenuItem[] {
   const canUninstall = family.faces.some((f) => f.source !== "system");
 
   const favorite = s.favorites.includes(family.name);
+  const isSession = s.sessionActivated.includes(family.name);
   const items: MenuItem[] = [
-    {
-      label: t(family.active ? "menu.deactivate" : "menu.activate"),
-      icon: <Power size={14} strokeWidth={1.5} />,
-      disabled: !family.deactivatable,
-      action: () => void s.setFamilyActive(family.name, !family.active),
-    },
-    ...(!family.active && family.deactivatable
+    ...(isSession && family.deactivatable
       ? [
           {
-            label: t("menu.activateUntilClose"),
-            icon: <Timer size={14} strokeWidth={1.5} />,
-            action: () => void useFontStore.getState().activateFamilySession(family.name),
+            label: t("menu.activatePermanently"),
+            icon: <Power size={14} strokeWidth={1.5} />,
+            action: () => void s.setFamilyActive(family.name, true),
+          } satisfies MenuItem,
+          {
+            label: t("menu.deactivate"),
+            icon: <Power size={14} strokeWidth={1.5} />,
+            action: () => void s.setFamilyActive(family.name, false),
           } satisfies MenuItem,
         ]
-      : []),
+      : [
+          {
+            label: t(family.active ? "menu.deactivate" : "menu.activate"),
+            icon: <Power size={14} strokeWidth={1.5} />,
+            disabled: !family.deactivatable,
+            action: () => void s.setFamilyActive(family.name, !family.active),
+          } satisfies MenuItem,
+          ...(!family.active && family.deactivatable
+            ? [
+                {
+                  label: t("menu.activateUntilClose"),
+                  icon: <Timer size={14} strokeWidth={1.5} />,
+                  action: () => void useFontStore.getState().activateFamilySession(family.name),
+                } satisfies MenuItem,
+              ]
+            : []),
+        ]),
     {
       label: t(favorite ? "menu.removeFromFavorites" : "menu.addToFavorites"),
       icon: <Star size={14} strokeWidth={1.5} />,

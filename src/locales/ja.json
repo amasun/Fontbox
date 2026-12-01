@@ -135,6 +135,7 @@
   "card.stylesCount_other": "{count} スタイル",
   "card.conflict": "他のインストール済みフォントと名前が衝突しています",
   "card.conflictResolved": "同じフォントが複数のファイルにあります — 有効なのは最大1つなので、アプリには影響しません",
+  "card.duplicateBadge": "重複",
   "card.openCollection": "コレクション「{name}」を開く",
   "card.osManaged": "オペレーティングシステムが管理しています — 無効にはできません",
   "card.osManagedShort": "OS",
@@ -461,6 +462,7 @@
   "menu.activate": "有効化",
   "menu.deactivate": "無効化",
   "menu.activateUntilClose": "終了するまで有効化",
+  "menu.activatePermanently": "常に有効にする",
   "menu.removeFromFavorites": "お気に入りから外す",
   "menu.addToFavorites": "お気に入りに追加",
   "menu.collections": "コレクション",
@@ -650,5 +652,10 @@
   "online.narrowDown_other": "あと {count} 件 — 検索を絞り込むと表示されます",
   "online.updatedMinutes_other": "{count} 分前に更新",
   "online.updatedHours_other": "{count} 時間前に更新",
-  "online.updatedDays_other": "{count} 日前に更新"
+  "online.updatedDays_other": "{count} 日前に更新",
+  "activated.deactivateAll": "すべて無効化",
+  "activated.deactivateAllTitle": "すべて無効にしますか？",
+  "activated.deactivateAllBody": "表示中の有効なフォント {count} 件をすべて無効にしますか？",
+  "activated.deactivateAllConfirm": "すべて無効化",
+  "activated.cancel": "キャンセル"
 }

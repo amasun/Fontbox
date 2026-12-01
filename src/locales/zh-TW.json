@@ -135,6 +135,7 @@
   "card.stylesCount_other": "{count} 種樣式",
   "card.conflict": "與另一個已安裝字型的名稱衝突",
   "card.conflictResolved": "同一字型存在於多個檔案中——最多只有一個處於啟用狀態,因此不影響其他應用程式",
+  "card.duplicateBadge": "重複",
   "card.openCollection": "開啟收藏集「{name}」",
   "card.osManaged": "由作業系統管理 — 無法停用",
   "card.osManagedShort": "系統",
@@ -461,6 +462,7 @@
   "menu.activate": "啟用",
   "menu.deactivate": "停用",
   "menu.activateUntilClose": "啟用至結束",
+  "menu.activatePermanently": "永久啟用",
   "menu.removeFromFavorites": "從收藏中移除",
   "menu.addToFavorites": "加入收藏",
   "menu.collections": "分組",
@@ -650,5 +652,10 @@
   "online.narrowDown_other": "還有 {count} 個 — 縮小搜尋範圍後可見",
   "online.updatedMinutes_other": "{count} 分鐘前更新",
   "online.updatedHours_other": "{count} 小時前更新",
-  "online.updatedDays_other": "{count} 天前更新"
+  "online.updatedDays_other": "{count} 天前更新",
+  "activated.deactivateAll": "全部停用",
+  "activated.deactivateAllTitle": "確認全部停用",
+  "activated.deactivateAllBody": "確定要停用目前列表中的 {count} 款已啟用字體嗎？",
+  "activated.deactivateAllConfirm": "確認停用",
+  "activated.cancel": "取消"
 }

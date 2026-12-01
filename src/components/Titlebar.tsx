@@ -1,5 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Info, Minus, PanelLeftClose, PanelLeftOpen, Square, X } from "lucide-react";
+import { Info, Minus, PanelLeftClose, PanelLeftOpen, Pin, Square, X } from "lucide-react";
+import { useState } from "react";
 import { useFontStore } from "../state/fontStore";
 import { motion } from "motion/react";
 import { springSoft } from "../design/springs";
@@ -78,6 +79,12 @@ export function Titlebar() {
   const setSettingsOpen = useFontStore((s) => s.setSettingsOpen);
   const sidebarCollapsed = useFontStore((s) => s.sidebarCollapsed);
   const setSidebarCollapsed = useFontStore((s) => s.setSidebarCollapsed);
+  const [pinned, setPinned] = useState(false);
+  const togglePin = () => {
+    const next = !pinned;
+    setPinned(next);
+    void win.setAlwaysOnTop(next).catch(() => setPinned(!next));
+  };
   const brand = (
     <div className="titlebar-brand" data-tauri-drag-region>
       <img className="brand-mark" src="/icon.png" alt="" draggable={false} />
@@ -130,6 +137,15 @@ export function Titlebar() {
       )}
       <SampleInput />
       <div className="titlebar-controls">
+        <button
+          className={pinned ? "titlebar-btn-active" : undefined}
+          aria-label={t(pinned ? "titlebar.unpin" : "titlebar.pin")}
+          title={t(pinned ? "titlebar.unpin" : "titlebar.pin")}
+          aria-pressed={pinned}
+          onClick={togglePin}
+        >
+          <Pin size={15} strokeWidth={1.5} />
+        </button>
         <button
           className={aboutOpen ? "titlebar-btn-active" : undefined}
           aria-label={t("side.about")}

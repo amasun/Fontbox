@@ -4,6 +4,7 @@ import {
   bulkToggleTarget,
   familyActivation,
   formatLabel,
+  hasDuplicateFaces,
   pathsToToggle,
   previewText,
   sortFormats,
@@ -133,4 +134,56 @@ test("previews use the sample text, or the name when it is empty", () => {
 test("uppercase previews change the text, not the sample", () => {
   assert.equal(previewText("Hamburg", "Lato", true), "HAMBURG");
   assert.equal(previewText("", "Lato", true), "LATO");
+});
+
+test("duplicate copies of a style (one active, one inactive) count as active, not partial", () => {
+  const regular = of(library(), TEXT).find((f) => f.style === "Regular")!;
+  const activeCopy: FontFace = { ...regular, active: true };
+  const inactiveCopy: FontFace = {
+    ...regular,
+    id: `${regular.id}-dup`,
+    path: `/dup${regular.path}`,
+    active: false,
+  };
+  assert.deepEqual(familyActivation([activeCopy, inactiveCopy]), {
+    active: true,
+    partial: false,
+    activeCount: 1,
+  });
+  const [group] = styleGroups([activeCopy, inactiveCopy]);
+  assert.equal(group.active, true);
+  assert.equal(group.partial, false);
+});
+
+test("a family duplicated across two paths with one active copy is active, not partial", () => {
+  const activeFaces = of(library(), TEXT).map((f) => ({ ...f, active: true }));
+  const inactiveFaces = of(library(), TEXT).map((f) => ({
+    ...f,
+    id: `${f.id}-dup`,
+    path: `/dup${f.path}`,
+    active: false,
+  }));
+  assert.deepEqual(familyActivation([...activeFaces, ...inactiveFaces]), {
+    active: true,
+    partial: false,
+    activeCount: 12,
+  });
+});
+
+test("hasDuplicateFaces detects distinct installable paths sharing a style", () => {
+  const faces = of(library(), TEXT);
+  assert.equal(hasDuplicateFaces(faces), false);
+
+  const ttc = faces.map((f) => ({ ...f, path: "/fonts/family.ttc" }));
+  assert.equal(hasDuplicateFaces(ttc), false);
+
+  const webDup = [...faces, asFormat(faces[0], "woff2", false)];
+  assert.equal(hasDuplicateFaces(webDup), false);
+
+  const realDup: FontFace = {
+    ...faces[0],
+    id: `${faces[0].id}-dup`,
+    path: `/dup${faces[0].path}`,
+  };
+  assert.equal(hasDuplicateFaces([...faces, realDup]), true);
 });

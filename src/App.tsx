@@ -1,8 +1,10 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { MotionConfig, motion } from "motion/react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { Activity, Clock, Folder, History, Power, PowerOff, SearchX, Star, Tag as TagIcon, Type } from "lucide-react";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { MarqueeSelect } from "./components/MarqueeSelect";
+import { springSnappy } from "./design/springs";
 import { DetailPanel } from "./components/DetailPanel";
 import { ResizeGrips } from "./components/ResizeGrips";
 import { Titlebar } from "./components/Titlebar";
@@ -169,6 +171,26 @@ function MainContent() {
     const session = all.filter((f) => sessionActivated.includes(f.name)).length;
     return { all: permanent + session, permanent, session };
   }, [isActivatedNav, fonts, tags, sessionActivated, extraDirs]);
+  const [confirmDeactivateAll, setConfirmDeactivateAll] = useState(false);
+  const deactivatableNames = useMemo(
+    () =>
+      isActivatedNav
+        ? families.filter((f) => f.deactivatable && (f.active || f.partial)).map((f) => f.name)
+        : [],
+    [isActivatedNav, families],
+  );
+
+  useEffect(() => {
+    if (!confirmDeactivateAll) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setConfirmDeactivateAll(false);
+      }
+    };
+    window.addEventListener("keydown", onKey, { capture: true });
+    return () => window.removeEventListener("keydown", onKey, { capture: true });
+  }, [confirmDeactivateAll]);
 
   if (nav.kind === "trash") return <TrashView />;
   if (nav.kind === "online") return <OnlineView />;
@@ -262,8 +284,65 @@ function MainContent() {
             <span>{t("side.activatedUntilClose")}</span>
             <span className="recent-tab-count tabular">{activatedCounts.session}</span>
           </button>
+          {deactivatableNames.length > 0 && (
+            <button
+              type="button"
+              className="activated-deactivate-all"
+              onClick={() => setConfirmDeactivateAll(true)}
+            >
+              <PowerOff size={13} strokeWidth={1.75} />
+              <span>{t("activated.deactivateAll")}</span>
+            </button>
+          )}
         </div>
         <div className="recent-body">{body}</div>
+        <AnimatePresence>
+          {confirmDeactivateAll && (
+            <motion.div
+              className="confirm-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setConfirmDeactivateAll(false)}
+            >
+              <motion.div
+                className="confirm-panel"
+                role="alertdialog"
+                aria-modal="true"
+                aria-label={t("activated.deactivateAllTitle")}
+                initial={{ opacity: 0, y: 12, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8, scale: 0.97 }}
+                transition={springSnappy}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="confirm-title">{t("activated.deactivateAllTitle")}</div>
+                <p className="confirm-body">
+                  {t("activated.deactivateAllBody", { count: deactivatableNames.length })}
+                </p>
+                <div className="confirm-actions">
+                  <button
+                    type="button"
+                    className="confirm-btn"
+                    onClick={() => setConfirmDeactivateAll(false)}
+                  >
+                    {t("activated.cancel")}
+                  </button>
+                  <button
+                    type="button"
+                    className="confirm-btn confirm-btn-danger"
+                    onClick={() => {
+                      setConfirmDeactivateAll(false);
+                      void useFontStore.getState().setFamiliesActiveBulk(deactivatableNames, false);
+                    }}
+                  >
+                    {t("activated.deactivateAllConfirm")}
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     );
   }
@@ -279,6 +358,7 @@ function targets(st: { selection: string[]; selectedFamily: string | null }): st
 export default function App() {
   const init = useFontStore((s) => s.init);
   const motionPref = useFontStore((s) => s.motionPref);
+  const contentRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     void init().then(() => {
@@ -416,11 +496,20 @@ export default function App() {
         (e.target instanceof HTMLInputElement && !slider) ||
         e.target instanceof HTMLTextAreaElement ||
         (e.target instanceof HTMLElement && e.target.isContentEditable);
-      if (e.key === "Escape" && !inField) {
+      if (e.key === "Escape") {
         const st = useFontStore.getState();
-        if (st.compare || st.settingsOpen || st.helpOpen || st.aboutOpen || st.paletteOpen) return;
-        st.setComparePicking(false);
-        st.select(null);
+        if (st.compare || st.settingsOpen || st.helpOpen || st.aboutOpen || st.paletteOpen || st.bulkTagFor) return;
+        const multiSelecting =
+          st.comparePicking ||
+          st.selection.length > 1 ||
+          (st.selection.length === 1 && st.selectedFamily !== st.selection[0]);
+        if (!inField || multiSelecting) {
+          if (multiSelecting || st.selection.length > 0 || st.selectedFamily !== null) {
+            e.preventDefault();
+          }
+          st.setComparePicking(false);
+          st.select(null);
+        }
       }
       if (e.key === "/" && !inField) {
         const st = useFontStore.getState();
@@ -568,8 +657,9 @@ export default function App() {
           <Sidebar />
           <div className="app-main">
             <TopBar />
-            <main className="app-content">
+            <main ref={contentRef} className="app-content">
               <MainContent />
+              <MarqueeSelect containerRef={contentRef} />
             </main>
           </div>
         </div>

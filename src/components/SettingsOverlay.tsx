@@ -30,6 +30,9 @@ import { LanguageSelect } from "./LanguageSelect";
 import { APP_LICENSE, APP_VERSION } from "../lib/version";
 
 const IS_LINUX = navigator.platform.toUpperCase().includes("LINUX");
+const IS_MAC =
+  typeof navigator !== "undefined" &&
+  (/Mac|iPod|iPhone|iPad/i.test(navigator.platform) || /Macintosh/i.test(navigator.userAgent));
 
 const TRANSLATE_GUIDE_URL =
   "https://github.com/TheHolyOneZ/ZFontManager/blob/main/docs/TRANSLATING.md";
@@ -47,6 +50,8 @@ export function SettingsOverlay() {
   const setMotionPref = useFontStore((s) => s.setMotionPref);
   const transparencyPref = useFontStore((s) => s.transparencyPref);
   const setTransparencyPref = useFontStore((s) => s.setTransparencyPref);
+  const windowGlass = useFontStore((s) => s.windowGlass);
+  const setWindowGlass = useFontStore((s) => s.setWindowGlass);
   const uiScale = useFontStore((s) => s.uiScale);
   const appliedScale = useFontStore((s) => s.appliedScale);
   const setUiScale = useFontStore((s) => s.setUiScale);
@@ -481,6 +486,41 @@ export function SettingsOverlay() {
                   label={t("settings.reduceTransparency")}
                 />
               </div>
+              {IS_MAC && transparencyPref !== "reduced" && (
+                <div className="settings-row settings-col">
+                  <div>
+                    <div className="settings-label">
+                      <SunMoon size={13} strokeWidth={1.5} /> {t("settings.windowGlass")}
+                    </div>
+                    <div className="settings-sub">{t("settings.windowGlassSub")}</div>
+                  </div>
+                  <div className="glass-controls">
+                    <div
+                      className="view-toggle sound-toggle scale-toggle"
+                      role="radiogroup"
+                      aria-label={t("settings.windowGlass")}
+                    >
+                      {(
+                        [
+                          ["liquidRegular", "settings.glassLiquidRegular"],
+                          ["hud", "settings.glassHud"],
+                          ["off", "settings.glassOff"],
+                        ] as const
+                      ).map(([style, labelKey]) => (
+                        <button
+                          key={style}
+                          role="radio"
+                          aria-checked={windowGlass.style === style}
+                          className={`view-btn sound-btn ${windowGlass.style === style ? "view-btn-active" : ""}`}
+                          onClick={() => setWindowGlass({ style })}
+                        >
+                          {t(labelKey)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
               <div className="settings-row settings-col">
                 <div>
                   <div className="settings-label">

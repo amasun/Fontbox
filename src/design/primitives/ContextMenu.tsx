@@ -16,7 +16,7 @@ export type MenuItem =
     }
   | { kind: "separator" }
   | { kind: "heading"; label: string }
-  | { kind: "check"; label: string; checked: boolean; action: () => void };
+  | { kind: "check"; label: string; checked: boolean; closeOnClick?: boolean; action: () => void };
 
 interface MenuState {
   open: boolean;
@@ -60,7 +60,7 @@ function MenuPanel({ x, y, items }: { x: number; y: number; items: MenuItem[] })
     const el = ref.current;
     if (!el) return;
     const width = el.offsetWidth;
-    const height = Math.min(el.scrollHeight, window.innerHeight - 16);
+    const height = Math.min(el.scrollHeight + 2, window.innerHeight - 16);
     setPos({
       x: Math.max(8, Math.min(x, window.innerWidth - width - 8)),
       y: Math.max(8, Math.min(y, window.innerHeight - height - 8)),
@@ -95,7 +95,7 @@ function MenuPanel({ x, y, items }: { x: number; y: number; items: MenuItem[] })
     <motion.div
       ref={ref}
       className="ctx-menu glass-e3"
-      style={{ left: pos.x, top: pos.y, maxHeight: `calc(100vh - ${Math.round(pos.y) + 8}px)` }}
+      style={{ left: pos.x, top: pos.y }}
       initial={{ opacity: 0, scale: 0.96, y: -4 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.12 } }}
@@ -120,6 +120,10 @@ function MenuPanel({ x, y, items }: { x: number; y: number; items: MenuItem[] })
               className="ctx-item"
               onClick={() => {
                 item.action();
+                if (item.closeOnClick) {
+                  close();
+                  return;
+                }
                 setFlipped((prev) => {
                   const next = new Set(prev);
                   if (!next.delete(item)) next.add(item);

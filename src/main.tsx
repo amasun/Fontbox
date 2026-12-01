@@ -6,6 +6,13 @@ import "./design/tokens.css";
 import "./app.css";
 import App from "./App";
 
+if (
+  typeof navigator !== "undefined" &&
+  (/Mac|iPod|iPhone|iPad/i.test(navigator.platform) || /Macintosh/i.test(navigator.userAgent))
+) {
+  document.documentElement.dataset.platform = "macos";
+}
+
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <App />

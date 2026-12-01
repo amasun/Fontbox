@@ -9,8 +9,7 @@ import { useLocale, useT } from "../lib/i18n";
 import { buildFamilyMenu, buildSelectionMenu } from "../lib/menus";
 import { playStar } from "../lib/sound";
 import { SIZES, useFontStore, type Family } from "../state/fontStore";
-import { FormatBadge } from "./FamilyCard";
-import { SelectBox } from "./SelectBox";
+import { DuplicateBadge, FormatBadge } from "./FamilyCard";
 
 const MIN_TILE = 240;
 const GAP = 12;
@@ -47,6 +46,10 @@ const FontTile = memo(function FontTile({
       role="button"
       aria-label={family.name}
       onClick={(e) => {
+        if (e.shiftKey || e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          if (e.shiftKey) window.getSelection()?.removeAllRanges();
+        }
         const mode = e.shiftKey ? "range" : e.metaKey || e.ctrlKey ? "toggle" : "single";
         selectWith(family.name, mode, useFontStore.getState().visibleOrder);
       }}
@@ -66,10 +69,10 @@ const FontTile = memo(function FontTile({
       }}
     >
       <header className="card-head">
-        <SelectBox family={family.name} />
         <span className="card-name">{family.name}</span>
         <FormatBadge formats={family.formats} isVariable={family.isVariable} />
         <span className="card-spacer" />
+        <DuplicateBadge family={family} />
         <button
           className={`star-btn ${favorite ? "star-on" : ""}`}
           aria-label={t(favorite ? "card.unfavorite" : "card.favorite", { name: family.name })}

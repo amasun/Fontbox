@@ -138,6 +138,7 @@
   "card.stylesCount_many": "{count} начертаний",
   "card.conflict": "Конфликт имени с другим установленным шрифтом",
   "card.conflictResolved": "Один и тот же шрифт в нескольких файлах — активен не больше одного, поэтому приложения не затронуты",
+  "card.duplicateBadge": "Дубликат",
   "card.openCollection": "Открыть коллекцию «{name}»",
   "card.osManaged": "Управляется операционной системой — отключить нельзя",
   "card.osManagedShort": "ОС",
@@ -476,6 +477,7 @@
   "menu.activate": "Активировать",
   "menu.deactivate": "Деактивировать",
   "menu.activateUntilClose": "Активировать до выхода",
+  "menu.activatePermanently": "Активировать постоянно",
   "menu.removeFromFavorites": "Убрать из избранного",
   "menu.addToFavorites": "Добавить в избранное",
   "menu.collections": "Коллекции",
@@ -713,5 +715,10 @@
   "online.updatedDays_one": "обновлено {count} день назад",
   "online.updatedDays_few": "обновлено {count} дня назад",
   "online.updatedDays_many": "обновлено {count} дней назад",
-  "online.updatedDays_other": "обновлено {count} дней назад"
+  "online.updatedDays_other": "обновлено {count} дней назад",
+  "activated.deactivateAll": "Отключить все",
+  "activated.deactivateAllTitle": "Отключить все шрифты?",
+  "activated.deactivateAllBody": "Отключить все активные шрифты ({count}) в этом списке?",
+  "activated.deactivateAllConfirm": "Отключить все",
+  "activated.cancel": "Отмена"
 }

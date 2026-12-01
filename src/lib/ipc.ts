@@ -136,6 +136,11 @@ export interface OnlineFamilyDetail {
   sourceDir: string;
 }
 
+export interface CardPreviewSlice {
+  path: string;
+  unicodeRange: string;
+}
+
 export interface OnlineDownloadResult {
   family: string;
   families: string[];
@@ -205,6 +210,14 @@ export const ipc = {
   nerdDownload: (id: string, variants: NerdVariant[]) =>
     invoke<OnlineDownloadResult>("nerd_download", { id, variants }),
   nerdClearStaging: (id: string) => invoke<void>("nerd_clear_staging", { id }),
+  communityCatalogue: (force: boolean) =>
+    invoke<CommunityCatalogueResponse>("community_catalogue", { force }),
+  communityPreview: (id: string) => invoke<string>("community_preview", { id }),
+  communityCardPreview: (id: string) => invoke<ArrayBuffer>("community_card_preview", { id }),
+  communityCardSlices: (id: string, text: string) =>
+    invoke<CardPreviewSlice[]>("community_card_slices", { id, text }),
+  communityDownload: (id: string) => invoke<OnlineDownloadResult>("community_download", { id }),
+  communityClearStaging: (id: string) => invoke<void>("community_clear_staging", { id }),
   getCovers: () => invoke<Record<string, string>>("get_covers"),
   setCover: (family: string, source: string) => invoke<string>("set_cover", { family, source }),
   removeCover: (family: string) => invoke<void>("remove_cover", { family }),
@@ -268,4 +281,35 @@ export const ipc = {
   fontsWithChar: (paths: string[], codepoint: number) =>
     invoke<string[]>("fonts_with_char", { paths, codepoint }),
   setUiScale: (scale: number | null) => invoke<number>("set_ui_scale", { scale }),
+  setWindowGlass: (config: WindowGlassConfig) => invoke<void>("set_window_glass", { config }),
 };
+
+export interface CommunityFamily {
+  id: string;
+  family: string;
+  source: "freefont" | "fontshare";
+  sourceLabel: string;
+  category: "sans" | "serif" | "kai" | "handwriting" | "display" | "mono" | "other";
+  categoryLabel: string;
+  license: string;
+  homeUrl: string;
+  downloadUrl: string;
+  previewUrl: string | null;
+  previewCssUrl: string | null;
+  sizeBytes: number;
+  stylesCount: number;
+  familyKey: string;
+}
+
+export interface CommunityCatalogueResponse {
+  fetchedAt: number;
+  fromCache: boolean;
+  families: CommunityFamily[];
+}
+
+export type WindowGlassStyle = "liquidRegular" | "hud" | "off";
+
+export interface WindowGlassConfig {
+  style: WindowGlassStyle;
+  tintOpacity: number;
+}

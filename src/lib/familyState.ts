@@ -53,9 +53,18 @@ export function formatLabel(formats: string[], max = 3): string {
 }
 
 export function familyActivation(faces: FontFace[]): FamilyActivation {
-  const counted = faces.filter((f) => f.installable !== false);
-  const activeCount = counted.filter((f) => f.active).length;
-  const active = counted.length > 0 && activeCount === counted.length;
+  const byStyle = new Map<string, boolean>();
+  for (const face of faces) {
+    if (face.installable === false) continue;
+    const key = styleKey(face);
+    byStyle.set(key, (byStyle.get(key) ?? false) || face.active);
+  }
+  const total = byStyle.size;
+  let activeCount = 0;
+  for (const isOn of byStyle.values()) {
+    if (isOn) activeCount++;
+  }
+  const active = total > 0 && activeCount === total;
   return { active, partial: activeCount > 0 && !active, activeCount };
 }
 
@@ -80,6 +89,18 @@ export function pathsToToggle(faces: FontFace[], active: boolean): string[] {
 
 export function styleKey(face: FontFace): string {
   return `${face.weight}|${face.italic ? 1 : 0}|${face.style.trim().toLowerCase()}`;
+}
+
+export function hasDuplicateFaces(faces: FontFace[]): boolean {
+  const seen = new Map<string, string>();
+  for (const face of faces) {
+    if (face.installable === false) continue;
+    const key = styleKey(face);
+    const prev = seen.get(key);
+    if (prev !== undefined && prev !== face.path) return true;
+    seen.set(key, face.path);
+  }
+  return false;
 }
 
 export function styleGroups(faces: FontFace[]): StyleGroup[] {
