@@ -4,6 +4,7 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/jetbrains-mono";
 import "./design/tokens.css";
 import "./app.css";
+import "./fontbox.css";
 import App from "./App";
 
 if (
