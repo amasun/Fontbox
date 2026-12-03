@@ -976,6 +976,64 @@ fn show_main(app: &tauri::AppHandle) {
     }
 }
 
+#[cfg(target_os = "windows")]
+fn windows_taskbar_is_light() -> bool {
+    use std::ptr::null_mut;
+    use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+    use windows_sys::Win32::System::Registry::{
+        RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER, KEY_READ, REG_DWORD,
+    };
+
+    let subkey: Vec<u16> = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    let value_name: Vec<u16> = "SystemUsesLightTheme"
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+
+    let mut hkey: HKEY = null_mut();
+    let open_rc = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_READ, &mut hkey) };
+    if open_rc != ERROR_SUCCESS {
+        return false;
+    }
+
+    let mut val_type: u32 = 0;
+    let mut data: u32 = 0;
+    let mut data_len: u32 = std::mem::size_of::<u32>() as u32;
+    let query_rc = unsafe {
+        RegQueryValueExW(
+            hkey,
+            value_name.as_ptr(),
+            null_mut(),
+            &mut val_type,
+            (&mut data as *mut u32).cast::<u8>(),
+            &mut data_len,
+        )
+    };
+    unsafe {
+        RegCloseKey(hkey);
+    }
+
+    query_rc == ERROR_SUCCESS && val_type == REG_DWORD && data != 0
+}
+
+#[cfg(target_os = "windows")]
+fn windows_tray_icon() -> tauri::Result<tauri::image::Image<'static>> {
+    let img = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png"))?;
+    if windows_taskbar_is_light() {
+        return Ok(img.to_owned());
+    }
+    let mut rgba = img.rgba().to_vec();
+    for px in rgba.chunks_exact_mut(4) {
+        px[0] = 255 - px[0];
+        px[1] = 255 - px[1];
+        px[2] = 255 - px[2];
+    }
+    Ok(tauri::image::Image::new_owned(rgba, img.width(), img.height()))
+}
+
 fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::TrayIconBuilder;
@@ -984,15 +1042,20 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &quit])?;
 
-    let icon = app
-        .default_window_icon()
-        .ok_or_else(|| tauri::Error::InvalidIcon(std::io::Error::other("no bundled window icon")))?
-        .clone();
+    #[cfg(target_os = "macos")]
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png"))?;
+    #[cfg(target_os = "windows")]
+    let icon = windows_tray_icon()?;
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-linux.png"))?;
 
     let builder = TrayIconBuilder::with_id("main-tray")
         .icon(icon)
         .tooltip("ZFontManager")
         .menu(&menu);
+
+    #[cfg(target_os = "macos")]
+    let builder = builder.icon_as_template(true);
 
     let builder = if cfg!(target_os = "windows") {
         builder.show_menu_on_left_click(false)
@@ -1360,6 +1423,16 @@ pub fn run() {
                             }
                             #[cfg(target_os = "macos")]
                             let _ = handle.set_activation_policy(tauri::ActivationPolicy::Accessory);
+                        }
+                    }
+                    #[cfg(target_os = "windows")]
+                    if let tauri::WindowEvent::ThemeChanged(_) = event {
+                        if tray_ok {
+                            if let Some(tray) = handle.tray_by_id("main-tray") {
+                                if let Ok(icon) = windows_tray_icon() {
+                                    let _ = tray.set_icon(Some(icon));
+                                }
+                            }
                         }
                     }
                 });
