@@ -9,7 +9,7 @@ import { useLocale, useT } from "../lib/i18n";
 import { buildFamilyMenu, buildSelectionMenu } from "../lib/menus";
 import { playStar } from "../lib/sound";
 import { SIZES, useFontStore, type Family } from "../state/fontStore";
-import { DuplicateBadge, FormatBadge } from "./FamilyCard";
+import { DuplicateBadge, FormatBadge, SourceBadge } from "./FamilyCard";
 
 const MIN_TILE = 240;
 const GAP = 12;
@@ -131,6 +131,7 @@ const FontTile = memo(function FontTile({
       <div className="online-card-meta">
         <span className="tabular">{t("card.stylesCount", { count: family.styleCount })}</span>
         <span>· {family.formats.join(" · ").toUpperCase()}</span>
+        <SourceBadge family={family} />
       </div>
     </article>
   );

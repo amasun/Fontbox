@@ -967,6 +967,8 @@ fn close_to_tray_enabled(app: &tauri::AppHandle) -> bool {
 }
 
 fn show_main(app: &tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
@@ -1356,6 +1358,8 @@ pub fn run() {
                             if let Some(w) = handle.get_webview_window("main") {
                                 let _ = w.hide();
                             }
+                            #[cfg(target_os = "macos")]
+                            let _ = handle.set_activation_policy(tauri::ActivationPolicy::Accessory);
                         }
                     }
                 });
@@ -1457,8 +1461,14 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
-                revert_session_activations(app);
+            match event {
+                #[cfg(target_os = "macos")]
+                tauri::RunEvent::Reopen {
+                    has_visible_windows: false,
+                    ..
+                } => show_main(app),
+                tauri::RunEvent::Exit => revert_session_activations(app),
+                _ => {}
             }
         });
 }

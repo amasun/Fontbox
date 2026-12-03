@@ -185,3 +185,58 @@
   color: #ffffff;
   filter: brightness(1.06);
 }
+
+.source-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex-shrink: 1;
+}
+.source-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 112px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: var(--fs-10);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  background: rgba(var(--ink-rgb), 0.05);
+  border: 1px solid rgba(var(--ink-rgb), 0.09);
+}
+.source-badge span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.source-badge-watched {
+  color: var(--accent-a);
+  background: color-mix(in srgb, var(--accent-a) 10%, transparent);
+  border-color: color-mix(in srgb, var(--accent-a) 26%, transparent);
+}
+.source-badge-managed {
+  color: #0f766e;
+  background: color-mix(in srgb, #14b8a6 11%, transparent);
+  border-color: color-mix(in srgb, #14b8a6 28%, transparent);
+}
+.source-badge-user {
+  color: var(--text-secondary);
+}
+.source-badge-system {
+  color: var(--text-tertiary);
+}
+.online-card-meta .source-badges {
+  margin-left: auto;
+}
+.cover-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+

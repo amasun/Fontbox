@@ -12,7 +12,7 @@ import { playStar } from "../lib/sound";
 import { useLocale, useT } from "../lib/i18n";
 import { SIZES, useFontStore, type Family } from "../state/fontStore";
 import { previewText } from "../lib/familyState";
-import { DuplicateBadge } from "./FamilyCard";
+import { DuplicateBadge, SourceBadge } from "./FamilyCard";
 
 const MIN_TILE = 220;
 const GAP = 14;
@@ -117,7 +117,10 @@ const CoverTile = memo(function CoverTile({ family, cover }: { family: Family; c
       <footer className="cover-foot">
         <div className="cover-titles">
           <span className="card-name">{family.name}</span>
-          <span className="cover-meta tabular">{t("card.stylesCount", { count: family.styleCount })}</span>
+          <div className="cover-meta-row">
+            <span className="cover-meta tabular">{t("card.stylesCount", { count: family.styleCount })}</span>
+            <SourceBadge family={family} />
+          </div>
         </div>
         <DuplicateBadge family={family} />
         <button

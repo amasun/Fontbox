@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { PillToggle } from "../design/primitives/PillToggle";
 import { formatBytes } from "../lib/fontLoader";
 import { useFontStore, type Family } from "../state/fontStore";
-import { DuplicateBadge, FormatBadge } from "./FamilyCard";
+import { DuplicateBadge, FormatBadge, SourceBadge } from "./FamilyCard";
 import { buildFamilyMenu } from "../lib/menus";
 import { openContextMenu } from "../design/primitives/ContextMenu";
 import { useT } from "../lib/i18n";
@@ -102,6 +102,7 @@ export function FontList({ families }: { families: Family[] }) {
                   )}
                   {fam.name}
                   <DuplicateBadge family={fam} />
+                  <SourceBadge family={fam} />
                 </span>
                 <span className="col-styles tabular">{fam.styleCount}</span>
                 <span className="col-format">

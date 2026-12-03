@@ -1,5 +1,6 @@
 import type { FontFace } from "./ipc";
 import type { LocaleCode } from "./i18n.ts";
+import { folderLabel, inFolder } from "./folders.ts";
 import { autoSampleForScripts } from "./samplePresets.ts";
 
 export interface FamilyActivation {
@@ -101,6 +102,35 @@ export function hasDuplicateFaces(faces: FontFace[]): boolean {
     seen.set(key, face.path);
   }
   return false;
+}
+
+export interface FamilySourceBadge {
+  key: string;
+  kind: "watched" | "system" | "managed" | "user";
+  label?: string;
+  title?: string;
+}
+
+export function familySources(
+  faces: FontFace[],
+  extraDirs: readonly string[],
+): FamilySourceBadge[] {
+  const seen = new Map<string, FamilySourceBadge>();
+  for (const face of faces) {
+    const watched = extraDirs.find((dir) => inFolder(face.path, dir));
+    if (watched) {
+      const key = `watched:${watched}`;
+      if (!seen.has(key)) {
+        seen.set(key, { key, kind: "watched", label: folderLabel(watched), title: watched });
+      }
+      continue;
+    }
+    const key = face.source;
+    if (!seen.has(key)) {
+      seen.set(key, { key, kind: face.source });
+    }
+  }
+  return [...seen.values()];
 }
 
 export function styleGroups(faces: FontFace[]): StyleGroup[] {

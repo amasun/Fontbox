@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   bulkToggleTarget,
   familyActivation,
+  familySources,
   formatLabel,
   hasDuplicateFaces,
   pathsToToggle,
@@ -186,4 +187,27 @@ test("hasDuplicateFaces detects distinct installable paths sharing a style", () 
     path: `/dup${faces[0].path}`,
   };
   assert.equal(hasDuplicateFaces([...faces, realDup]), true);
+});
+
+test("familySources distinguishes watched folders, system, user, and managed sources", () => {
+  const base = of(library(), TEXT)[0];
+  const watchedFace: FontFace = { ...base, path: "/Volumes/Design/MyFonts/Inter/Inter.ttf", source: "user" };
+  const watchedFace2: FontFace = { ...base, path: "/Volumes/Design/MyFonts/Inter/Inter-Bold.ttf", source: "user" };
+  const sysFace: FontFace = { ...base, path: "/System/Library/Fonts/Inter.ttf", source: "system" };
+  const userFace: FontFace = { ...base, path: "/Users/me/Library/Fonts/Inter.ttf", source: "user" };
+  const managedFace: FontFace = { ...base, path: "/Users/me/ZFontManager/Inter.ttf", source: "managed" };
+
+  const badges = familySources(
+    [watchedFace, watchedFace2, sysFace, userFace, managedFace],
+    ["/Volumes/Design/MyFonts"],
+  );
+  assert.deepEqual(
+    badges.map((b) => ({ key: b.key, kind: b.kind, label: b.label })),
+    [
+      { key: "watched:/Volumes/Design/MyFonts", kind: "watched", label: "MyFonts" },
+      { key: "system", kind: "system", label: undefined },
+      { key: "user", kind: "user", label: undefined },
+      { key: "managed", kind: "managed", label: undefined },
+    ],
+  );
 });

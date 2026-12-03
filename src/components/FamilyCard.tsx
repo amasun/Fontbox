@@ -1,6 +1,6 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { AnimatePresence, motion } from "motion/react";
-import { AlertTriangle, ChevronRight, Lock, Star } from "lucide-react";
+import { AlertTriangle, ChevronRight, Folder, Lock, Star } from "lucide-react";
 import { memo, useEffect, useMemo, useState } from "react";
 import { PillToggle } from "../design/primitives/PillToggle";
 import { spring, springSnappy, springSoft, staggerDelay } from "../design/springs";
@@ -10,8 +10,52 @@ import { buildFamilyMenu } from "../lib/menus";
 import { openContextMenu } from "../design/primitives/ContextMenu";
 import { activeConflictsFor, conflictsFor, SIZES, useFontStore, type Family } from "../state/fontStore";
 import { playStar } from "../lib/sound";
-import { formatLabel, hasDuplicateFaces, previewText, styleGroups, type StyleGroup } from "../lib/familyState";
+import { familySources, formatLabel, hasDuplicateFaces, previewText, styleGroups, type StyleGroup } from "../lib/familyState";
 import { useLocale, useT } from "../lib/i18n";
+
+export function SourceBadge({ family }: { family: Family }) {
+  const t = useT();
+  const extraDirs = useFontStore((s) => s.settings.extraDirs);
+  const sources = familySources(family.faces, extraDirs);
+  if (sources.length === 0) return null;
+
+  const textOf = (s: (typeof sources)[number]) =>
+    s.kind === "watched"
+      ? (s.label ?? "")
+      : s.kind === "system"
+        ? t("source.system")
+        : s.kind === "managed"
+          ? t("detail.sourceManaged")
+          : t("detail.sourceUser");
+
+  const shown = sources.slice(0, 2);
+  const extra = sources.length - shown.length;
+  return (
+    <span className="source-badges">
+      {shown.map((s) => {
+        const text = textOf(s);
+        return (
+          <span
+            key={s.key}
+            className={`source-badge source-badge-${s.kind}`}
+            title={s.title ?? text}
+          >
+            {s.kind === "watched" && <Folder size={10} strokeWidth={1.75} />}
+            <span>{text}</span>
+          </span>
+        );
+      })}
+      {extra > 0 && (
+        <span
+          className="source-badge source-badge-more"
+          title={sources.slice(2).map(textOf).join(", ")}
+        >
+          +{extra}
+        </span>
+      )}
+    </span>
+  );
+}
 
 export function DuplicateBadge({ family }: { family: Family }) {
   const t = useT();
@@ -218,6 +262,7 @@ export const FamilyCard = memo(function FamilyCard({ family }: { family: Family 
       <header className="card-head">
         <span className="card-name">{family.name}</span>
         <FormatBadge formats={family.formats} isVariable={family.isVariable} />
+        <SourceBadge family={family} />
         {canExpand && (
           <motion.button
             className="card-expand"
