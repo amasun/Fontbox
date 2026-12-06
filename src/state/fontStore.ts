@@ -174,6 +174,7 @@ interface FontStore {
   transparencyPref: TransparencyPref;
   windowGlass: WindowGlassConfig;
   closeToTray: boolean;
+  trayPopover: boolean;
   startMinimized: boolean;
   uiScale: UiScale;
   appliedScale: number;
@@ -287,6 +288,7 @@ interface FontStore {
   setTransparencyPref: (pref: TransparencyPref) => void;
   setWindowGlass: (patch: Partial<WindowGlassConfig>) => void;
   setCloseToTray: (v: boolean) => void;
+  setTrayPopover: (v: boolean) => void;
   setStartMinimized: (v: boolean) => void;
   setUiScale: (scale: UiScale) => void;
   toggleFormat: (f: FontFormat) => void;
@@ -391,6 +393,7 @@ function persistPrefs(get: () => FontStore) {
       transparencyPref: s.transparencyPref,
       windowGlass: s.windowGlass,
       closeToTray: s.closeToTray,
+      trayPopover: s.trayPopover,
       startMinimized: s.startMinimized,
       uiScale: s.uiScale === "auto" ? null : s.uiScale,
       collapsedSections: s.collapsedSections,
@@ -485,6 +488,7 @@ export const useFontStore = create<FontStore>((set, get) => ({
   transparencyPref: "full",
   windowGlass: DEFAULT_WINDOW_GLASS,
   closeToTray: false,
+  trayPopover: true,
   startMinimized: false,
   uiScale: "auto",
   appliedScale: 1,
@@ -577,6 +581,7 @@ export const useFontStore = create<FontStore>((set, get) => ({
           };
         })(),
         closeToTray: prefs.closeToTray === true,
+        trayPopover: prefs.trayPopover !== false,
         startMinimized: prefs.startMinimized === true,
         uiScale: typeof prefs.uiScale === "number" ? prefs.uiScale : "auto",
         collapsedSections: Array.isArray(prefs.collapsedSections)
@@ -704,6 +709,30 @@ export const useFontStore = create<FontStore>((set, get) => ({
     });
     await listen<OnlineProgress>("online:progress", (e) => {
       set({ onlineProgress: e.payload });
+    });
+    await listen<{ paths: string[]; active: boolean }>("state:activation-changed", (e) => {
+      const touched = new Set(e.payload.paths);
+      const active = e.payload.active;
+      set((s) => ({
+        fonts: s.fonts.map((f) => (touched.has(f.path) ? { ...f, active } : f)),
+      }));
+    });
+    await listen<{ family: string; favorite: boolean }>("state:favorite-changed", (e) => {
+      const { family, favorite } = e.payload;
+      set((s) => {
+        const has = s.favorites.includes(family);
+        if (favorite && !has) return { favorites: [...s.favorites, family] };
+        if (!favorite && has) return { favorites: s.favorites.filter((f) => f !== family) };
+        return {};
+      });
+    });
+    await listen<string>("main:select-family", (e) => {
+      const family = e.payload;
+      set({
+        nav: { kind: "library" },
+        selectedFamily: family,
+        selection: [family],
+      });
     });
     await get().rescan();
   },
@@ -2112,6 +2141,11 @@ export const useFontStore = create<FontStore>((set, get) => ({
   setCloseToTray: (closeToTray) => {
     set({ closeToTray });
     persistPrefs(get);
+  },
+  setTrayPopover: (trayPopover) => {
+    set({ trayPopover });
+    persistPrefs(get);
+    void ipc.setTrayPopoverEnabled(trayPopover).catch(() => {});
   },
   setStartMinimized: (startMinimized) => {
     set({ startMinimized });

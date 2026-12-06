@@ -18,12 +18,13 @@ mod repair;
 mod scanner;
 mod sound;
 mod store;
+mod tray_popover;
 mod watcher;
 
 use font_types::{FontFace, FontSource, TrashEntry};
 use std::collections::HashMap;
 use store::Store;
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 
 #[tauri::command]
 async fn scan_fonts(app: tauri::AppHandle) -> Result<Vec<FontFace>, String> {
@@ -76,18 +77,33 @@ async fn scan_fonts(app: tauri::AppHandle) -> Result<Vec<FontFace>, String> {
 }
 
 #[tauri::command]
-fn set_font_active(store: State<Store>, path: String, active: bool) -> Result<(), String> {
+fn set_font_active(
+    app: tauri::AppHandle,
+    store: State<Store>,
+    path: String,
+    active: bool,
+) -> Result<(), String> {
     watcher::mute_for(std::time::Duration::from_millis(2000));
     let mut state = store.0.lock().map_err(|e| e.to_string())?;
     state.session_paths.retain(|p| p != &path);
     let res = activation::sync(&mut state, &path, active);
     watcher::mute_for(std::time::Duration::from_millis(2000));
     res?;
-    store::save(&state)
+    store::save(&state)?;
+    let _ = app.emit(
+        "state:activation-changed",
+        serde_json::json!({ "paths": [path], "active": active }),
+    );
+    Ok(())
 }
 
 #[tauri::command]
-fn set_fonts_active(store: State<Store>, paths: Vec<String>, active: bool) -> Result<(), String> {
+fn set_fonts_active(
+    app: tauri::AppHandle,
+    store: State<Store>,
+    paths: Vec<String>,
+    active: bool,
+) -> Result<(), String> {
     watcher::mute_for(std::time::Duration::from_millis(2000));
     let mut state = store.0.lock().map_err(|e| e.to_string())?;
     let touched: std::collections::HashSet<&str> = paths.iter().map(String::as_str).collect();
@@ -97,7 +113,15 @@ fn set_fonts_active(store: State<Store>, paths: Vec<String>, active: bool) -> Re
     watcher::mute_for(std::time::Duration::from_millis(2000));
     store::save(&state)?;
     diag::batch(active, paths.len(), batch.failed.len());
-    activation::batch_error(&batch.failed, paths.len())
+    let res = activation::batch_error(&batch.failed, paths.len());
+    if !batch.done.is_empty() || res.is_ok() {
+        let changed = if batch.done.is_empty() { &paths } else { &batch.done };
+        let _ = app.emit(
+            "state:activation-changed",
+            serde_json::json!({ "paths": changed, "active": active }),
+        );
+    }
+    res
 }
 
 #[tauri::command]
@@ -524,14 +548,24 @@ fn get_favorites(store: State<Store>) -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
-fn set_favorite(store: State<Store>, family: String, favorite: bool) -> Result<(), String> {
+fn set_favorite(
+    app: tauri::AppHandle,
+    store: State<Store>,
+    family: String,
+    favorite: bool,
+) -> Result<(), String> {
     let mut state = store.0.lock().map_err(|e| e.to_string())?;
     if favorite {
-        state.favorites.insert(family);
+        state.favorites.insert(family.clone());
     } else {
         state.favorites.remove(&family);
     }
-    store::save(&state)
+    store::save(&state)?;
+    let _ = app.emit(
+        "state:favorite-changed",
+        serde_json::json!({ "family": family, "favorite": favorite }),
+    );
+    Ok(())
 }
 
 const DESIGN_W: f64 = 1280.0;
@@ -718,6 +752,7 @@ fn read_text_file(path: String) -> Result<String, String> {
 
 #[tauri::command]
 fn set_fonts_active_session(
+    app: tauri::AppHandle,
     store: State<Store>,
     family: String,
     paths: Vec<String>,
@@ -746,7 +781,15 @@ fn set_fonts_active_session(
     }
     store::save(&state)?;
     diag::batch(true, total, batch.failed.len());
-    activation::batch_error(&batch.failed, total)
+    let res = activation::batch_error(&batch.failed, total);
+    if !batch.done.is_empty() || res.is_ok() {
+        let changed = if batch.done.is_empty() { &paths } else { &batch.done };
+        let _ = app.emit(
+            "state:activation-changed",
+            serde_json::json!({ "paths": changed, "active": true }),
+        );
+    }
+    res
 }
 
 #[tauri::command]
@@ -1034,13 +1077,39 @@ fn windows_tray_icon() -> tauri::Result<tauri::image::Image<'static>> {
     Ok(tauri::image::Image::new_owned(rgba, img.width(), img.height()))
 }
 
-fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
+pub(crate) fn build_tray_menu(
+    app: &tauri::AppHandle,
+    popover_enabled: bool,
+) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{Menu, MenuItem};
-    use tauri::tray::TrayIconBuilder;
 
     let show = MenuItem::with_id(app, "show", "Show ZFontManager", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &quit])?;
+    if popover_enabled {
+        let popover = MenuItem::with_id(app, "popover", "Quick Font Popover", true, None::<&str>)?;
+        Menu::with_items(app, &[&popover, &show, &quit])
+    } else {
+        Menu::with_items(app, &[&show, &quit])
+    }
+}
+
+fn tray_rect_anchor(app: &tauri::AppHandle, rect: &tauri::Rect) -> Option<(f64, f64, f64, f64)> {
+    let scale = app
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .map(|m| m.scale_factor())
+        .unwrap_or(1.0);
+    let pos = rect.position.to_physical::<f64>(scale);
+    let size = rect.size.to_physical::<f64>(scale);
+    Some((pos.x, pos.y, size.width, size.height))
+}
+
+fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
+    use tauri::tray::TrayIconBuilder;
+
+    let popover_enabled = tray_popover::tray_popover_enabled(app);
+    let menu = build_tray_menu(app, popover_enabled)?;
 
     #[cfg(target_os = "macos")]
     let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png"))?;
@@ -1055,17 +1124,20 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
         .menu(&menu);
 
     #[cfg(target_os = "macos")]
-    let builder = builder.icon_as_template(true);
+    let builder = builder
+        .icon_as_template(true)
+        .show_menu_on_left_click(!popover_enabled);
 
-    let builder = if cfg!(target_os = "windows") {
-        builder.show_menu_on_left_click(false)
-    } else {
-        builder
-    };
+    #[cfg(target_os = "windows")]
+    let builder = builder.show_menu_on_left_click(false);
 
     builder
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "show" => show_main(app),
+            "popover" => tray_popover::toggle_popover(app, None),
+            "show" => {
+                tray_popover::hide_popover(app);
+                show_main(app);
+            }
             "quit" => app.exit(0),
             _ => {}
         })
@@ -1073,14 +1145,41 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
             if let tauri::tray::TrayIconEvent::Click {
                 button: tauri::tray::MouseButton::Left,
                 button_state: tauri::tray::MouseButtonState::Up,
+                rect,
                 ..
             } = event
             {
-                show_main(tray.app_handle());
+                let app = tray.app_handle();
+                if tray_popover::tray_popover_enabled(app) {
+                    let anchor = tray_rect_anchor(app, &rect);
+                    tray_popover::toggle_popover(app, anchor);
+                } else {
+                    show_main(app);
+                }
             }
         })
         .build(app)?;
     Ok(())
+}
+
+#[tauri::command]
+fn set_tray_popover_enabled(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    tray_popover::update_tray_behavior(&app, enabled);
+    Ok(())
+}
+
+#[tauri::command]
+fn hide_tray_popover(app: tauri::AppHandle) {
+    tray_popover::hide_popover(&app);
+}
+
+#[tauri::command]
+fn open_main_window(app: tauri::AppHandle, family: Option<String>) {
+    tray_popover::hide_popover(&app);
+    show_main(&app);
+    if let Some(name) = family {
+        let _ = app.emit_to("main", "main:select-family", name);
+    }
 }
 
 #[tauri::command]
@@ -1107,10 +1206,12 @@ fn get_prefs(store: State<Store>) -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
-fn set_prefs(store: State<Store>, prefs: serde_json::Value) -> Result<(), String> {
+fn set_prefs(app: tauri::AppHandle, store: State<Store>, prefs: serde_json::Value) -> Result<(), String> {
     let mut state = store.0.lock().map_err(|e| e.to_string())?;
-    state.prefs = prefs;
-    store::save(&state)
+    state.prefs = prefs.clone();
+    store::save(&state)?;
+    let _ = app.emit("state:prefs-changed", &prefs);
+    Ok(())
 }
 
 #[tauri::command]
@@ -1276,11 +1377,11 @@ fn default_glass_opacity() -> f64 {
 
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-struct WindowGlassConfig {
+pub(crate) struct WindowGlassConfig {
     #[serde(default = "default_glass_style")]
-    style: String,
+    pub(crate) style: String,
     #[serde(default = "default_glass_opacity")]
-    tint_opacity: f64,
+    pub(crate) tint_opacity: f64,
 }
 
 impl Default for WindowGlassConfig {
@@ -1292,8 +1393,31 @@ impl Default for WindowGlassConfig {
     }
 }
 
+pub(crate) fn read_window_glass_pref(app: &tauri::AppHandle) -> WindowGlassConfig {
+    let Some(store) = app.try_state::<Store>() else {
+        return WindowGlassConfig::default();
+    };
+    let Ok(state) = store.0.lock() else {
+        return WindowGlassConfig::default();
+    };
+    let reduced = state
+        .prefs
+        .get("transparencyPref")
+        .and_then(|v| v.as_str())
+        == Some("reduced");
+    let mut cfg = state
+        .prefs
+        .get("windowGlass")
+        .and_then(|v| serde_json::from_value::<WindowGlassConfig>(v.clone()).ok())
+        .unwrap_or_default();
+    if reduced {
+        cfg.style = "off".to_owned();
+    }
+    cfg
+}
+
 #[cfg(target_os = "macos")]
-fn apply_macos_glass(window: &tauri::WebviewWindow, cfg: &WindowGlassConfig) {
+pub(crate) fn apply_macos_glass(window: &tauri::WebviewWindow, cfg: &WindowGlassConfig) {
     use tauri::window::{Color, Effect, EffectState, EffectsBuilder};
 
     let radius = MACOS_WINDOW_RADIUS;
@@ -1338,11 +1462,20 @@ fn apply_macos_glass(window: &tauri::WebviewWindow, cfg: &WindowGlassConfig) {
 }
 
 #[tauri::command]
-fn set_window_glass(window: tauri::WebviewWindow, config: WindowGlassConfig) -> Result<(), String> {
+fn set_window_glass(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    config: WindowGlassConfig,
+) -> Result<(), String> {
     #[cfg(target_os = "macos")]
-    apply_macos_glass(&window, &config);
+    {
+        apply_macos_glass(&window, &config);
+        if let Some(popover) = app.get_webview_window(tray_popover::POPOVER_LABEL) {
+            apply_macos_glass(&popover, &config);
+        }
+    }
     #[cfg(not(target_os = "macos"))]
-    let _ = (window, config);
+    let _ = (app, window, config);
     Ok(())
 }
 
@@ -1403,6 +1536,7 @@ pub fn run() {
         ))
         .manage(Store(std::sync::Mutex::new(state)))
         .manage(watcher::WatchHandle(std::sync::Mutex::new(None)))
+        .manage(tray_popover::PopoverState::default())
         .setup(move |app| {
             #[cfg(target_os = "macos")]
             install_macos_zoom_monitor(app.handle().clone());
@@ -1461,6 +1595,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             set_autostart,
             get_autostart,
+            set_tray_popover_enabled,
+            hide_tray_popover,
+            open_main_window,
             set_window_glass,
             scan_fonts,
             set_font_active,

@@ -66,6 +66,8 @@ export function SettingsOverlay() {
   const setOnlineDownloadDir = useFontStore((s) => s.setOnlineDownloadDir);
   const closeToTray = useFontStore((s) => s.closeToTray);
   const setCloseToTray = useFontStore((s) => s.setCloseToTray);
+  const trayPopover = useFontStore((s) => s.trayPopover);
+  const setTrayPopover = useFontStore((s) => s.setTrayPopover);
   const startMinimized = useFontStore((s) => s.startMinimized);
   const setStartMinimized = useFontStore((s) => s.setStartMinimized);
   const [autostart, setAutostart] = useState(false);
@@ -219,6 +221,18 @@ export function SettingsOverlay() {
                   on={closeToTray}
                   onChange={(on) => setCloseToTray(on)}
                   label={t("settings.closeToTray")}
+                />
+              </div>
+
+              <div className="settings-row">
+                <div>
+                  <div className="settings-label">{t("settings.trayPopover")}</div>
+                  <div className="settings-sub">{t("settings.trayPopoverSub")}</div>
+                </div>
+                <PillToggle
+                  on={trayPopover}
+                  onChange={(on) => setTrayPopover(on)}
+                  label={t("settings.trayPopover")}
                 />
               </div>
 

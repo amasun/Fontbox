@@ -275,6 +275,11 @@ export const ipc = {
   affinityLink: () => invoke<AffinityConnection | null>("affinity_link"),
   setAutostart: (enabled: boolean) => invoke<void>("set_autostart", { enabled }),
   getAutostart: () => invoke<boolean>("get_autostart"),
+  setTrayPopoverEnabled: (enabled: boolean) =>
+    invoke<void>("set_tray_popover_enabled", { enabled }),
+  hideTrayPopover: () => invoke<void>("hide_tray_popover"),
+  openMainWindow: (family?: string | null) =>
+    invoke<void>("open_main_window", { family: family ?? null }),
   getPreviewFont: (path: string, faceIndex: number) =>
     invoke<ArrayBuffer>("get_preview_font", { path, faceIndex }),
   getPrefs: () => invoke<Record<string, unknown> | null>("get_prefs"),
