@@ -48,6 +48,8 @@ pub struct AppState {
     pub session_families: Vec<String>,
 
     pub session_paths: Vec<String>,
+
+    pub editors: Option<Vec<crate::editors::Editor>>,
 }
 
 impl Default for AppState {
@@ -73,6 +75,7 @@ impl Default for AppState {
             covers: HashMap::new(),
             session_families: Vec::new(),
             session_paths: Vec::new(),
+            editors: None,
         }
     }
 }

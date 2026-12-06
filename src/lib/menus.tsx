@@ -5,6 +5,7 @@ import {
   Copy,
   Plus,
   Download,
+  FilePen,
   FileText,
   FolderOpen,
   FolderPlus,
@@ -272,6 +273,18 @@ export function buildFamilyMenu(family: Family): MenuItem[] {
       icon: <Star size={14} strokeWidth={1.5} />,
       action: () => void s.toggleFavorite(family.name),
     },
+    ...(s.editors.length > 0
+      ? [
+          { kind: "separator" } satisfies MenuItem,
+          ...s.editors.map(
+            (editor): MenuItem => ({
+              label: t("menu.editWith", { name: editor.name }),
+              icon: <FilePen size={14} strokeWidth={1.5} />,
+              action: () => void useFontStore.getState().openInEditor(editor, family),
+            }),
+          ),
+        ]
+      : []),
     ...(s.adobeAvailable
       ? [
           { kind: "separator" } satisfies MenuItem,

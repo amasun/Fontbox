@@ -1,0 +1,15 @@
+import type { FontFace } from "./ipc.ts";
+
+export function studioPaths(faces: readonly FontFace[]): string[] {
+  const best = [...faces].sort(
+    (a, b) =>
+      Number(a.italic) - Number(b.italic) ||
+      Math.abs(a.weight - 400) - Math.abs(b.weight - 400) ||
+      a.weight - b.weight,
+  )[0];
+  return best ? [best.path] : [];
+}
+
+export function editorPath(faces: readonly FontFace[]): string | null {
+  return studioPaths(faces)[0] ?? null;
+}

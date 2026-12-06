@@ -240,3 +240,205 @@
   min-width: 0;
 }
 
+
+/* External font editors (v0.21.0 port styled with local tokens) */
+.fb-editor-row {
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+}
+.fb-editor-icon {
+  margin-top: 5px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+.fb-editor-fields {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fb-editor-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fb-editor-input {
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--glass-border);
+  background: var(--surface-main);
+  color: var(--text-primary);
+  font-size: var(--fs-13);
+  outline: none;
+  transition: border-color var(--t-micro) ease;
+}
+.fb-editor-input:focus {
+  border-color: var(--border-strong);
+}
+.fb-editor-name {
+  flex: 0 1 140px;
+  font-weight: 500;
+}
+.fb-editor-args {
+  flex: 1 1 140px;
+  font-size: var(--fs-11);
+}
+.fb-editor-program {
+  font-size: var(--fs-11);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fb-editor-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--t-micro) ease, color var(--t-micro) ease;
+}
+.fb-editor-remove:hover {
+  background: var(--e2);
+  color: var(--text-primary);
+}
+
+/* ── Font Sites directory grid ──────────────────────────────────────── */
+.fb-sites-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 2px 2px 24px;
+}
+
+.fb-sites-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px;
+}
+
+.fb-site-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 15px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: var(--surface-main);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--t-quick) ease,
+    background var(--t-quick) ease,
+    transform var(--t-micro) ease;
+}
+
+.fb-site-card:hover {
+  border-color: var(--border-strong);
+  background: var(--e1);
+}
+
+.fb-site-card:active {
+  transform: scale(0.99);
+}
+
+.fb-site-card:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent-a) 70%, transparent);
+  outline-offset: 2px;
+}
+
+.fb-site-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fb-site-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: var(--fs-13);
+  flex-shrink: 0;
+  color: var(--site-accent);
+  background: color-mix(in srgb, var(--site-accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--site-accent) 26%, transparent);
+}
+
+.fb-site-title-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fb-site-name {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fb-site-host {
+  font-size: var(--fs-11);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fb-site-ext {
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  transition: color var(--t-quick) ease, transform var(--t-quick) ease;
+}
+
+.fb-site-card:hover .fb-site-ext {
+  color: var(--text-primary);
+  transform: translate(1px, -1px);
+}
+
+.fb-site-desc {
+  margin: 0;
+  font-size: var(--fs-12);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.fb-site-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.fb-site-tag {
+  font-size: var(--fs-11);
+  line-height: 1;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: var(--e2);
+  color: var(--text-tertiary);
+}

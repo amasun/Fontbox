@@ -27,6 +27,7 @@ import { useFontStore } from "../state/fontStore";
 import { useFocusTrap } from "../lib/useFocusTrap";
 import { useT } from "../lib/i18n";
 import { LanguageSelect } from "./LanguageSelect";
+import { EditorsSection } from "./EditorsSection";
 import { APP_LICENSE, APP_VERSION } from "../lib/version";
 
 const IS_LINUX = navigator.platform.toUpperCase().includes("LINUX");
@@ -384,6 +385,8 @@ export function SettingsOverlay() {
                 <div className="settings-sub">{t("settings.affinityHelp")}</div>
               </section>
             )}
+
+            <EditorsSection />
 
             <section className="settings-section">
               <div className="detail-heading">{t("settings.online")}</div>

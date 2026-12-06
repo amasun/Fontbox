@@ -605,7 +605,7 @@ export function TopBar() {
         transition={{ ...springSoft, delay: 0.06 }}
       >
         <div className="topbar-online-sources" role="tablist" aria-label={t("online.sources")}>
-          {(["google", "nerd", "community"] as const).map((src) => (
+          {(["google", "nerd", "community", "sites"] as const).map((src) => (
             <button
               key={src}
               role="tab"
@@ -618,56 +618,58 @@ export function TopBar() {
           ))}
         </div>
 
-        <div className="topbar-online-right">
-          {sizeControl}
+        {onlineSource !== "sites" && (
+          <div className="topbar-online-right">
+            {sizeControl}
 
-          <motion.button
-            className="sort-btn"
-            onClick={() => void refresh()}
-            disabled={isLoading}
-            aria-label={t("online.refresh")}
-            title={t("online.refresh")}
-            whileTap={{ scale: 0.96 }}
-          >
-            <RefreshCw size={13} strokeWidth={1.6} className={isLoading ? "spin" : undefined} />
-            <span className="topbar-label">{t("online.refresh")}</span>
-          </motion.button>
+            <motion.button
+              className="sort-btn"
+              onClick={() => void refresh()}
+              disabled={isLoading}
+              aria-label={t("online.refresh")}
+              title={t("online.refresh")}
+              whileTap={{ scale: 0.96 }}
+            >
+              <RefreshCw size={13} strokeWidth={1.6} className={isLoading ? "spin" : undefined} />
+              <span className="topbar-label">{t("online.refresh")}</span>
+            </motion.button>
 
-          <div className="view-toggle" role="tablist" aria-label={t("top.viewMode")}>
-            {(["rows", "grid", "list"] as const).map((mode) => (
-              <motion.button
-                key={mode}
-                role="tab"
-                aria-label={t(
-                  mode === "rows"
-                    ? "online.viewRows"
-                    : mode === "grid"
-                      ? "palette.viewGrid"
-                      : "palette.viewList",
-                )}
-                title={t(
-                  mode === "rows"
-                    ? "online.viewRows"
-                    : mode === "grid"
-                      ? "palette.viewGrid"
-                      : "palette.viewList",
-                )}
-                aria-selected={onlineViewMode === mode}
-                className={`view-btn ${onlineViewMode === mode ? "view-btn-active" : ""}`}
-                onClick={() => setOnlineViewMode(mode)}
-                whileTap={{ scale: 0.94 }}
-              >
-                {mode === "rows" ? (
-                  <Rows3 size={15} strokeWidth={1.5} />
-                ) : mode === "grid" ? (
-                  <LayoutGrid size={15} strokeWidth={1.5} />
-                ) : (
-                  <List size={15} strokeWidth={1.5} />
-                )}
-              </motion.button>
-            ))}
+            <div className="view-toggle" role="tablist" aria-label={t("top.viewMode")}>
+              {(["rows", "grid", "list"] as const).map((mode) => (
+                <motion.button
+                  key={mode}
+                  role="tab"
+                  aria-label={t(
+                    mode === "rows"
+                      ? "online.viewRows"
+                      : mode === "grid"
+                        ? "palette.viewGrid"
+                        : "palette.viewList",
+                  )}
+                  title={t(
+                    mode === "rows"
+                      ? "online.viewRows"
+                      : mode === "grid"
+                        ? "palette.viewGrid"
+                        : "palette.viewList",
+                  )}
+                  aria-selected={onlineViewMode === mode}
+                  className={`view-btn ${onlineViewMode === mode ? "view-btn-active" : ""}`}
+                  onClick={() => setOnlineViewMode(mode)}
+                  whileTap={{ scale: 0.94 }}
+                >
+                  {mode === "rows" ? (
+                    <Rows3 size={15} strokeWidth={1.5} />
+                  ) : mode === "grid" ? (
+                    <LayoutGrid size={15} strokeWidth={1.5} />
+                  ) : (
+                    <List size={15} strokeWidth={1.5} />
+                  )}
+                </motion.button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </motion.header>
     );
   }

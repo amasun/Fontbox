@@ -8,6 +8,7 @@ import {
   type AppSettings,
   type Classification,
   type CommunityFamily,
+  type Editor,
   type FontFace,
   type FontFormat,
   type InstallMode,
@@ -31,6 +32,7 @@ import {
   recordRecentImports,
 } from "../lib/recentImports";
 import { filterAndSortFamilies } from "../lib/search";
+import { editorPath } from "../lib/studio";
 import { toast } from "../design/primitives/Toast";
 import { setQuickMotion } from "../design/springs";
 
@@ -56,7 +58,7 @@ let initStarted = false;
 
 export type ViewMode = "grid" | "tiles" | "list" | "waterfall" | "cards";
 export type OnlineViewMode = "rows" | "grid" | "list";
-export type OnlineSource = "google" | "nerd" | "community";
+export type OnlineSource = "google" | "nerd" | "community" | "sites";
 export type MotionPref = "system" | "reduced";
 export type TransparencyPref = "full" | "reduced";
 export type UiScale = "auto" | number;
@@ -170,6 +172,8 @@ interface FontStore {
   communityPreviewPath: string | null;
 
   adobeAvailable: boolean;
+  editors: Editor[];
+  editorSuggestion: Editor | null;
   motionPref: MotionPref;
   transparencyPref: TransparencyPref;
   windowGlass: WindowGlassConfig;
@@ -261,6 +265,12 @@ interface FontStore {
   setHelpOpen: (open: boolean) => void;
   setAboutOpen: (open: boolean) => void;
   setPaletteOpen: (open: boolean) => void;
+  loadEditors: () => Promise<void>;
+  addEditor: () => Promise<void>;
+  addSuggestedEditor: () => Promise<void>;
+  updateEditor: (id: string, name: string, args: string) => Promise<void>;
+  removeEditor: (id: string) => Promise<void>;
+  openInEditor: (editor: Editor, family: Family) => Promise<void>;
   updateSettings: (settings: AppSettings) => Promise<void>;
   refreshAffinityConnection: () => Promise<void>;
   pollAffinityLink: () => Promise<void>;
@@ -482,6 +492,8 @@ export const useFontStore = create<FontStore>((set, get) => ({
   communityDetail: null,
   communityPreviewPath: null,
   adobeAvailable: false,
+  editors: [],
+  editorSuggestion: null,
   motionPref: "system",
   soundPref: "off",
   themePref: "light",
@@ -655,6 +667,7 @@ export const useFontStore = create<FontStore>((set, get) => ({
       set({ adobeAvailable: await ipc.adobeAvailable() });
     } catch {
     }
+    await get().loadEditors();
 
     let watchTimer: ReturnType<typeof setTimeout> | undefined;
     await listen("fonts:changed", () => {
@@ -1693,6 +1706,59 @@ export const useFontStore = create<FontStore>((set, get) => ({
   setHelpOpen: (helpOpen) => set({ helpOpen }),
   setAboutOpen: (aboutOpen) => set({ aboutOpen }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+
+  loadEditors: async () => {
+    try {
+      const info = await ipc.editorsGet();
+      set({ editors: info.editors, editorSuggestion: info.suggested });
+    } catch {
+    }
+  },
+
+  addEditor: async () => {
+    try {
+      const editors = await ipc.editorAdd(t("settings.editorPickTitle"));
+      if (editors) set({ editors });
+    } catch (e) {
+      toast.error(t("toast.couldntAddEditor"), String(e));
+    }
+    await get().loadEditors();
+  },
+
+  addSuggestedEditor: async () => {
+    try {
+      set({ editors: await ipc.editorAddDetected(), editorSuggestion: null });
+    } catch (e) {
+      toast.error(t("toast.couldntAddEditor"), String(e));
+    }
+  },
+
+  updateEditor: async (id, name, args) => {
+    try {
+      set({ editors: await ipc.editorUpdate(id, name, args) });
+    } catch (e) {
+      toast.error(t("toast.couldntSaveSettings"), String(e));
+    }
+  },
+
+  removeEditor: async (id) => {
+    try {
+      set({ editors: await ipc.editorRemove(id) });
+    } catch (e) {
+      toast.error(t("toast.couldntSaveSettings"), String(e));
+    }
+    await get().loadEditors();
+  },
+
+  openInEditor: async (editor, family) => {
+    const path = editorPath(family.faces);
+    if (!path) return;
+    try {
+      await ipc.editorOpen(editor.id, path);
+    } catch (e) {
+      toast.error(t("toast.couldntOpenInEditor", { name: editor.name }), String(e));
+    }
+  },
 
   updateSettings: async (settings) => {
     const prev = get().settings;
