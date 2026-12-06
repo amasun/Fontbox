@@ -163,6 +163,7 @@ pub fn ensure_popover_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     .resizable(false)
     .decorations(false)
     .transparent(true)
+    .shadow(false)
     .always_on_top(true)
     .skip_taskbar(true)
     .visible(false)
@@ -170,8 +171,6 @@ pub fn ensure_popover_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
 
     #[cfg(target_os = "macos")]
     {
-        let glass_pref = crate::read_window_glass_pref(app);
-        crate::apply_macos_glass(&win, &glass_pref);
         let _ = win.set_visible_on_all_workspaces(true);
     }
 

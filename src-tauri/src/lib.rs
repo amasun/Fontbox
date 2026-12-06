@@ -1463,19 +1463,13 @@ pub(crate) fn apply_macos_glass(window: &tauri::WebviewWindow, cfg: &WindowGlass
 
 #[tauri::command]
 fn set_window_glass(
-    app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     config: WindowGlassConfig,
 ) -> Result<(), String> {
     #[cfg(target_os = "macos")]
-    {
-        apply_macos_glass(&window, &config);
-        if let Some(popover) = app.get_webview_window(tray_popover::POPOVER_LABEL) {
-            apply_macos_glass(&popover, &config);
-        }
-    }
+    apply_macos_glass(&window, &config);
     #[cfg(not(target_os = "macos"))]
-    let _ = (app, window, config);
+    let _ = (window, config);
     Ok(())
 }
 

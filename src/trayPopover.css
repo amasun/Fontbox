@@ -16,21 +16,20 @@ body,
   background: var(--surface-main);
   color: var(--text-primary);
   font-family: var(--font-ui);
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--border-strong);
   border-radius: 12px;
+  box-shadow: none;
   overflow: hidden;
 }
 
 :root[data-platform="macos"] .tray-popover {
-  background: transparent;
   border-radius: 14px;
-  border-color: rgba(var(--ink-rgb), 0.12);
+  border: 1px solid var(--border-strong);
 }
 
 :root[data-platform="windows"] .tray-popover {
   border-radius: 12px;
   border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-ambient);
 }
 
 :root[data-platform="linux"] .tray-popover {
