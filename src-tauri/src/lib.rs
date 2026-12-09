@@ -1142,22 +1142,33 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
             "quit" => app.exit(0),
             _ => {}
         })
-        .on_tray_icon_event(|tray, event| {
-            if let tauri::tray::TrayIconEvent::Click {
+        .on_tray_icon_event(|tray, event| match event {
+            tauri::tray::TrayIconEvent::Click {
+                button: tauri::tray::MouseButton::Left,
+                button_state: tauri::tray::MouseButtonState::Down,
+                ..
+            } => {
+                tray_popover::record_left_mouse_down(tray.app_handle());
+            }
+            tauri::tray::TrayIconEvent::Click {
                 button: tauri::tray::MouseButton::Left,
                 button_state: tauri::tray::MouseButtonState::Up,
+                position,
                 rect,
                 ..
-            } = event
-            {
+            } => {
                 let app = tray.app_handle();
+                let anchor = tray_rect_anchor(app, &rect);
+                if !tray_popover::consume_valid_left_click(app, (position.x, position.y), anchor) {
+                    return;
+                }
                 if tray_popover::tray_popover_enabled(app) {
-                    let anchor = tray_rect_anchor(app, &rect);
                     tray_popover::toggle_popover(app, anchor);
                 } else {
                     show_main(app);
                 }
             }
+            _ => {}
         })
         .build(app)?;
     Ok(())

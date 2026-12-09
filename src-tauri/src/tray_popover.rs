@@ -35,6 +35,45 @@ impl PlatformKind {
 pub struct PopoverTiming {
     last_shown: Option<Instant>,
     last_hidden: Option<Instant>,
+    intended_visible: bool,
+    last_left_down: Option<Instant>,
+}
+
+pub fn point_in_tray_rect(
+    point: (f64, f64),
+    rect: Option<(f64, f64, f64, f64)>,
+    margin: f64,
+) -> bool {
+    let Some((rx, ry, rw, rh)) = rect else {
+        return true;
+    };
+    if rw <= 0.0 || rh <= 0.0 {
+        return true;
+    }
+    let (px, py) = point;
+    px >= rx - margin && px <= rx + rw + margin && py >= ry - margin && py <= ry + rh + margin
+}
+
+pub fn record_left_mouse_down(app: &AppHandle) {
+    if let Some(st) = app.try_state::<PopoverState>() {
+        if let Ok(mut timing) = st.0.lock() {
+            timing.last_left_down = Some(Instant::now());
+        }
+    }
+}
+
+pub fn consume_valid_left_click(
+    app: &AppHandle,
+    point: (f64, f64),
+    rect: Option<(f64, f64, f64, f64)>,
+) -> bool {
+    let down = app.try_state::<PopoverState>().and_then(|st| {
+        st.0.lock().ok().and_then(|mut timing| timing.last_left_down.take())
+    });
+    let Some(down_at) = down else {
+        return false;
+    };
+    down_at.elapsed() <= Duration::from_secs(2) && point_in_tray_rect(point, rect, 6.0)
 }
 
 pub struct PopoverState(pub Mutex<PopoverTiming>);
@@ -164,21 +203,25 @@ pub fn ensure_popover_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     .decorations(false)
     .transparent(true)
     .shadow(false)
-    .always_on_top(true)
+    .always_on_top(false)
     .skip_taskbar(true)
     .visible(false)
     .build()?;
-
-    #[cfg(target_os = "macos")]
-    {
-        let _ = win.set_visible_on_all_workspaces(true);
-    }
 
     let handle = app.clone();
     win.on_window_event(move |event| match event {
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
             hide_popover(&handle);
+        }
+        WindowEvent::Focused(true) => {
+            let intended = handle
+                .try_state::<PopoverState>()
+                .and_then(|st| st.0.lock().ok().map(|t| t.intended_visible))
+                .unwrap_or(false);
+            if !intended {
+                hide_popover(&handle);
+            }
         }
         WindowEvent::Focused(false) => {
             let ignore = handle
@@ -201,13 +244,17 @@ pub fn ensure_popover_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
 }
 
 pub fn hide_popover(app: &AppHandle) {
-    if let Some(win) = app.get_webview_window(POPOVER_LABEL) {
-        let _ = win.hide();
-    }
     if let Some(st) = app.try_state::<PopoverState>() {
         if let Ok(mut timing) = st.0.lock() {
+            timing.intended_visible = false;
             timing.last_hidden = Some(Instant::now());
         }
+    }
+    if let Some(win) = app.get_webview_window(POPOVER_LABEL) {
+        #[cfg(target_os = "macos")]
+        let _ = win.set_visible_on_all_workspaces(false);
+        let _ = win.set_always_on_top(false);
+        let _ = win.hide();
     }
 }
 
@@ -217,7 +264,12 @@ pub fn toggle_popover(app: &AppHandle, anchor: Option<(f64, f64, f64, f64)>) {
         Err(_) => return,
     };
 
-    if win.is_visible().unwrap_or(false) {
+    let intended_visible = app
+        .try_state::<PopoverState>()
+        .and_then(|st| st.0.lock().ok().map(|t| t.intended_visible))
+        .unwrap_or(false);
+
+    if intended_visible || win.is_visible().unwrap_or(false) {
         hide_popover(app);
         return;
     }
@@ -251,10 +303,14 @@ pub fn toggle_popover(app: &AppHandle, anchor: Option<(f64, f64, f64, f64)>) {
 
     if let Some(st) = app.try_state::<PopoverState>() {
         if let Ok(mut timing) = st.0.lock() {
+            timing.intended_visible = true;
             timing.last_shown = Some(Instant::now());
         }
     }
 
+    #[cfg(target_os = "macos")]
+    let _ = win.set_visible_on_all_workspaces(true);
+    let _ = win.set_always_on_top(true);
     let _ = win.show();
     let _ = win.set_focus();
     let _ = app.emit_to(POPOVER_LABEL, "tray-popover:shown", ());
@@ -352,5 +408,16 @@ mod tests {
         let (wx, wy) = compute_popover_position(PlatformKind::Linux, None, work, size);
         assert_eq!(wx, 1920.0 - 360.0 - 12.0);
         assert_eq!(wy, 32.0 + 12.0);
+    }
+
+    #[test]
+    fn tray_rect_hit_test_handles_bounds_margin_and_missing_rect() {
+        let rect = Some((1000.0, 0.0, 24.0, 24.0));
+        assert!(point_in_tray_rect((1012.0, 12.0), rect, 6.0));
+        assert!(point_in_tray_rect((995.0, 29.0), rect, 6.0));
+        assert!(!point_in_tray_rect((900.0, 12.0), rect, 6.0));
+        assert!(!point_in_tray_rect((1012.0, 200.0), rect, 6.0));
+        assert!(point_in_tray_rect((50.0, 50.0), None, 6.0));
+        assert!(point_in_tray_rect((50.0, 50.0), Some((0.0, 0.0, 0.0, 0.0)), 6.0));
     }
 }
